@@ -1,0 +1,152 @@
+import Foundation
+
+@MainActor
+final class ACP {
+  private var sessions: [String: Agent] = [:]
+  private var active: (id: String, task: Task<Void, Never>)?
+  private var permission: (id: String, continuation: CheckedContinuation<Bool, Never>)?
+  private let fixtureParent: URL?
+  private let preapproved: Bool
+
+  init(parent: URL?, preapproved: Bool) {
+    fixtureParent = parent
+    self.preapproved = preapproved
+  }
+
+  private func cancel() {
+    active?.task.cancel()
+    permission?.continuation.resume(returning: false)
+    permission = nil
+  }
+
+  func shutdown() async {
+    cancel()
+    await active?.task.value
+  }
+
+  private func send(_ body: Object) {
+    var message = body
+    message["jsonrpc"] = "2.0"
+    guard var bytes = try? JSONSerialization.data(withJSONObject: message) else { return }
+    bytes.append(10)
+    FileHandle.standardOutput.write(bytes)
+  }
+
+  private func authorize(_ call: Call, session: String) async -> Bool {
+    guard !Task.isCancelled else { return false }
+    if preapproved { return true }
+    return await withCheckedContinuation { continuation in
+      let key = UUID().uuidString
+      permission = (key, continuation)
+      let options = [
+        ["optionId": "allow", "name": "Allow once", "kind": "allow_once"],
+        ["optionId": "deny", "name": "Reject", "kind": "reject_once"],
+      ]
+      let tool: Object = [
+        "toolCallId": call.id, "kind": call.kind, "title": call.title, "rawInput": call.args,
+      ]
+      send([
+        "id": key, "method": "session/request_permission",
+        "params": ["sessionId": session, "toolCall": tool, "options": options],
+      ])
+    }
+  }
+
+  func receive(_ line: String) {
+    guard let request = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object else {
+      send(["id": NSNull(), "error": ["code": -32700, "message": "Parse error"]])
+      return
+    }
+    let params = request["params"] as? Object ?? [:]
+    let session = params["sessionId"] as? String ?? ""
+    let method = request["method"] as? String
+    if method == nil {
+      if let pending = permission, request["id"] as? String == pending.id {
+        permission = nil
+        let result = request["result"] as? Object
+        let selection = result?["outcome"] as? Object
+        pending.continuation.resume(
+          returning: selection?["outcome"] as? String == "selected"
+            && selection?["optionId"] as? String == "allow")
+      }
+      return
+    }
+    if method == "session/cancel" {
+      if active?.id == session { cancel() }
+      return
+    }
+    guard let id = request["id"] else { return }
+    func result(_ value: Object) { send(["id": id, "result": value]) }
+    func fail(_ message: String, _ code: Int = -32602) {
+      send(["id": id, "error": ["code": code, "message": message]])
+    }
+    switch method {
+    case "initialize":
+      result([
+        "protocolVersion": 1, "agentCapabilities": ["loadSession": fixtureParent != nil],
+        "agentInfo": ["name": "juni", "version": Juni.version],
+      ])
+    case "session/new", "session/load":
+      guard let cwd = params["cwd"] as? String, cwd.hasPrefix("/"),
+        (try? URL(fileURLWithPath: cwd).resourceValues(forKeys: [.isDirectoryKey]).isDirectory)
+          == true
+      else { return fail("Expected an absolute workspace directory") }
+      let resume = method == "session/load"
+      let key = resume ? session : UUID().uuidString
+      guard UUID(uuidString: key) != nil else { return fail("Invalid session identifier") }
+      do {
+        let agent: Agent
+        let directory = URL(fileURLWithPath: cwd).resolvingSymlinksInPath()
+        if let parent = fixtureParent, directory.deletingLastPathComponent().path == parent.path {
+          let workspace = try Workspace(directory: directory, parent: parent)
+          agent = try Agent(workspace: workspace, journal: Juni.sessionFile(key), resume: resume)
+        } else {
+          guard !resume else { return fail("Only scoped coding sessions can be loaded") }
+          agent = try Agent()
+        }
+        agent.update = { [weak self] change in
+          self?.send(["method": "session/update", "params": ["sessionId": key, "update": change]])
+        }
+        agent.approve = { [weak self] call in await self?.authorize(call, session: key) ?? false }
+        sessions[key] = agent
+        if resume {
+          for message in agent.history {
+            guard let role = message["role"] as? String, ["user", "assistant"].contains(role),
+              let text = message["content"] as? String, !text.isEmpty
+            else { continue }
+            agent.update([
+              "sessionUpdate": role == "user" ? "user_message_chunk" : "agent_message_chunk",
+              "content": ["type": "text", "text": text],
+            ])
+          }
+        }
+        result(resume ? [:] : ["sessionId": key])
+      } catch { fail(error.localizedDescription) }
+    case "session/prompt":
+      guard active == nil else { return fail("Juni is busy", -32000) }
+      guard let agent = sessions[session], let blocks = params["prompt"] as? [Object],
+        !blocks.isEmpty,
+        blocks.allSatisfy({ $0["type"] as? String == "text" && $0["text"] is String })
+      else { return fail("Expected a known session and text prompt") }
+      let prompt = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
+      active = (
+        session,
+        Task { [self] in
+          defer { active = nil }
+          do {
+            let reason = try await agent.turn(prompt)
+            try Task.checkCancellation()
+            result(["stopReason": reason])
+          } catch {
+            if Task.isCancelled {
+              result(["stopReason": "cancelled"])
+            } else {
+              fail("Juni / Mei at 127.0.0.1:18241 — " + error.localizedDescription, -32001)
+            }
+          }
+        }
+      )
+    default: fail("Unknown method", -32601)
+    }
+  }
+}

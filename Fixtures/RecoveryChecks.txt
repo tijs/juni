@@ -1,0 +1,4 @@
+    let shifted = Window(start: -120, end: 1530)
+    check(shifted.contains(1350), "1350 is inside -120..<1530")
+    check(!shifted.contains(600), "600 is outside -120..<1530")
+    check(!Window(start: 120, end: 1560).contains(120), "same minute on consecutive days is empty")
