@@ -26,7 +26,7 @@ codesign ${args[@]+"${args[@]}"} --force --timestamp --options runtime \
 codesign --verify --strict "$exe"
 codesign -dvv "$exe" 2>&1 | grep '^Authority=Developer ID Application:'
 [[ "$("$exe" --version)" = "juni $version" ]]
-install -m 644 README.md CHANGELOG.md "dist/$name/"
+install -m 644 README.md CHANGELOG.md LICENSE "dist/$name/"
 cp -R Fixtures "dist/$name/"
 cd dist
 tar -czf "$name.tar.gz" "$name"

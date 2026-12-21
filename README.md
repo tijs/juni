@@ -94,3 +94,7 @@ the same executable under `bin/`. Check the matching SHA-256 file before use.
 Run `juni --version` to identify the installed milestone. A release does not
 change any client configuration. See the [changelog](CHANGELOG.md) and
 [release procedure](docs/RELEASING.md).
+
+## License
+
+Juni is available under the [MIT License](LICENSE).
