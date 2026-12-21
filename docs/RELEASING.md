@@ -31,4 +31,7 @@ session files, generated patches, credentials or model weights in a release.
 Dual pushes are local Git configuration. A GitHub web merge or a push
 from an unrelated clone requires a separate sync. After a partial push,
 check both hosts and retry the missing refs without force. Tags mark the
-same source on both hosts. GitHub hosts the release files.
+same source on both hosts. Attach the same files to the Tangled tag using
+`tangled artifact upload -R tijs.org/juni --tag "$tag" <files>` and verify
+the downloaded files match. Git pushes carry tags. Release uploads are
+separate on each host.

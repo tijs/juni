@@ -27,7 +27,7 @@ codesign --verify --strict "$exe"
 codesign -dvv "$exe" 2>&1 | grep '^Authority=Developer ID Application:'
 [[ "$("$exe" --version)" = "juni $version" ]]
 install -m 644 README.md CHANGELOG.md LICENSE "dist/$name/"
-cp -R Fixtures "dist/$name/"
+cp -R Fixtures docs "dist/$name/"
 cd dist
 tar -czf "$name.tar.gz" "$name"
 shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
