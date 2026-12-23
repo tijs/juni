@@ -46,4 +46,4 @@ coding exercise from the command line. T3 is our first interactive client
 through the Agent Client Protocol (ACP). The [release notes](https://github.com/tijs/juni/releases)
 describe what works in each version.
 
-[Getting started](docs/USAGE.md) · [Research](docs/RESEARCH.md) · [MIT license](LICENSE)
+[Getting started](docs/USAGE.md) · [Compare two quotes](docs/DOCUMENTS.md) · [Research](docs/RESEARCH.md) · [MIT license](LICENSE)

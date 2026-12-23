@@ -2,15 +2,17 @@ import Foundation
 
 @main @MainActor
 struct Juni {
-  nonisolated static let version = "0.1.0"
+  nonisolated static let version = "0.2.0"
   nonisolated static let help = """
     Juni — a local Swift agent harness for Mei
     Usage: juni --help
            juni --version
            juni acp [--fixtures PARENT [--approve-fixtures]]
            juni run "prompt"
+           juni documents [--project DIRECTORY [--save FILE] [--resume FILE] [--rank count|idf|diverse|coverage|fit|balanced] [--inspect]]
            juni benchmark (local-model-bench only)
            juni fixture DIRECTORY "prompt" [SESSION-UUID]
+    Document searches use balanced by default, including on resume.
     Coding tools are limited to disposable Windows fixtures. Fixture CLI runs authorize edits and visible tests.
     """
 
@@ -45,6 +47,10 @@ struct Juni {
       return
     }
     do {
+      if args.first == "documents" {
+        try await DocumentCommand.run(args)
+        return
+      }
       if args == ["benchmark"] {
         let bridge = try Benchmark(environment: ProcessInfo.processInfo.environment)
         guard let line = readLine(),

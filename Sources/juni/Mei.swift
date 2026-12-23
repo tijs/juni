@@ -58,13 +58,14 @@ final class LocalOnly: NSObject, URLSessionTaskDelegate {
 @MainActor
 struct Mei {
   static func stream(
-    messages: [Object], tools: [Object] = [], benchmark: Benchmark? = nil, emit: (String) -> Void
+    messages: [Object], tools: [Object] = [], benchmark: Benchmark? = nil, seed: Int? = nil, emit: (String) -> Void
   ) async throws -> Reply {
     var body: Object = [
       "model": "majorana-1", "messages": messages, "stream": true,
       "stream_options": ["include_usage": true], "temperature": 0,
       "reasoning_effort": "low", "max_tokens": 2048,
     ]
+    if let seed { body["seed"] = seed }
     if !tools.isEmpty { body["tools"] = tools }
     let base = benchmark?.endpoint ?? URL(string: "http://127.0.0.1:18241")!
     var request = URLRequest(url: base.appendingPathComponent("v1/chat/completions"))

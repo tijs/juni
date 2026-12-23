@@ -24,6 +24,12 @@ JUNI="$(swift build -c release --show-bin-path)/juni"
 
 Check the version with `"$JUNI" --version`.
 
+## Inspect documents offline
+
+Try [comparing two quotes](DOCUMENTS.md) and reopening the question after
+one supplier changes the terms. You can inspect the selected lines before
+starting Mei.
+
 ## Start Mei
 
 Follow [Mei's setup instructions](https://github.com/tijs/mei#get-started)
