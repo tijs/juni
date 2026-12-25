@@ -41,9 +41,12 @@ quote, especially if it looks quite different.
 
 ## Trying Juni
 
-We're still early in the experiments. You can try a text task or a small
-coding exercise from the command line. T3 is our first interactive client
-through the Agent Client Protocol (ACP). The [release notes](https://github.com/tijs/juni/releases)
-describe what works in each version.
+Start with [a project you can reopen](docs/TOOLS.md). The walkthrough
+compares two quotes, saves the work and picks it up after one offer changes.
+Try it in a scratch folder and check the sources before relying on the result.
+
+T3 is our first interactive client. It talks to Juni through the Agent
+Client Protocol (ACP). You can also use Juni from the command line.
+The [release notes](https://github.com/tijs/juni/releases) describe each milestone.
 
 [Getting started](docs/USAGE.md) · [Compare two quotes](docs/DOCUMENTS.md) · [Research](docs/RESEARCH.md) · [MIT license](LICENSE)

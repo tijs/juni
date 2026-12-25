@@ -1,5 +1,27 @@
 # Juni releases
 
+## 0.3.0 · Carry a project forward
+
+Juni can now work on a folder through an ACP client or from the command
+line. Save a checkpoint, return in a fresh session and check what changed.
+The [walkthrough](docs/TOOLS.md) follows two renovation quotes.
+
+- Use the opt-in Glimmer tools to find evidence in text files and PDFs,
+  search the web, download files and write reports. Review each action
+  in an ACP client configured to ask for permission.
+- Run calculations in an isolated JavaScript session and check saved
+  JavaScript files in a fresh worker.
+- Keep a plan, pin decisions and reopen earlier results when the
+  conversation grows too long. Checkpoints are local and explicit.
+- Delegate up to three single-file checks to read-only helpers. Intercom
+  carries messages between them while they take turns on one model.
+- Start Mei on demand with `--start-mei` or run it separately. The
+  existing plain ACP, fixture and document commands remain available.
+
+This is a research prototype. Checkpoints save excerpts and task records.
+They do not restore running code or permission grants. Sources can change,
+search can miss information and model answers still need checking.
+
 ## 0.2.0 · 23 December 2026
 
 Ask a question about a folder of plain text files. Check the passages Juni

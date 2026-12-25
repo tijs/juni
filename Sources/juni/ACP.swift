@@ -7,8 +7,12 @@ final class ACP {
   private var permission: (id: String, continuation: CheckedContinuation<Bool, Never>)?
   private let fixtureParent: URL?
   private let preapproved: Bool
+  private let glimmerTools: Bool
+  private let startMei: Bool
 
-  init(parent: URL?, preapproved: Bool) {
+  init(parent: URL?, preapproved: Bool, glimmerTools: Bool = false, startMei: Bool = false) {
+    self.startMei = startMei
+    self.glimmerTools = glimmerTools
     fixtureParent = parent
     self.preapproved = preapproved
   }
@@ -22,6 +26,7 @@ final class ACP {
   func shutdown() async {
     cancel()
     await active?.task.value
+    for agent in sessions.values { agent.toolkit?.shutdown() }
   }
 
   private func send(_ body: Object) {
@@ -34,7 +39,7 @@ final class ACP {
 
   private func authorize(_ call: Call, session: String) async -> Bool {
     guard !Task.isCancelled else { return false }
-    if preapproved { return true }
+    if preapproved && !glimmerTools { return true }
     return await withCheckedContinuation { continuation in
       let key = UUID().uuidString
       permission = (key, continuation)
@@ -42,8 +47,10 @@ final class ACP {
         ["optionId": "allow", "name": "Allow once", "kind": "allow_once"],
         ["optionId": "deny", "name": "Reject", "kind": "reject_once"],
       ]
+      let request = sessions[session]?.toolkit?.permission(call)
       let tool: Object = [
-        "toolCallId": call.id, "kind": call.kind, "title": call.title, "rawInput": call.args,
+        "toolCallId": call.id, "kind": call.kind, "title": request?.title ?? call.title,
+        "rawInput": request?.input ?? call.args,
       ]
       send([
         "id": key, "method": "session/request_permission",
@@ -102,7 +109,8 @@ final class ACP {
           agent = try Agent(workspace: workspace, journal: Juni.sessionFile(key), resume: resume)
         } else {
           guard !resume else { return fail("Only scoped coding sessions can be loaded") }
-          agent = try Agent()
+          agent =
+            glimmerTools ? try Agent(toolkit: Toolkit(directory, startMei: startMei)) : try Agent()
         }
         agent.update = { [weak self] change in
           self?.send(["method": "session/update", "params": ["sessionId": key, "update": change]])

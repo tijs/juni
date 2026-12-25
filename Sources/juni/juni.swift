@@ -2,18 +2,21 @@ import Foundation
 
 @main @MainActor
 struct Juni {
-  nonisolated static let version = "0.2.0"
+  nonisolated static let version = "0.3.0"
   nonisolated static let help = """
     Juni — a local Swift agent harness for Mei
     Usage: juni --help
            juni --version
            juni acp [--fixtures PARENT [--approve-fixtures]]
+           juni acp --glimmer-tools [--start-mei]
+           juni work [--start-mei] PROJECT "prompt"
            juni run "prompt"
            juni documents [--project DIRECTORY [--save FILE] [--resume FILE] [--rank count|idf|diverse|coverage|fit|balanced] [--inspect]]
            juni benchmark (local-model-bench only)
            juni fixture DIRECTORY "prompt" [SESSION-UUID]
     Document searches use balanced by default, including on resume.
-    Coding tools are limited to disposable Windows fixtures. Fixture CLI runs authorize edits and visible tests.
+    Use acp --glimmer-tools for project files, web access and sandboxed calculations with ACP approvals.
+    Fixture CLI runs authorize edits and visible tests in disposable Windows fixtures.
     """
 
   static func sessionFile(_ id: String) -> URL {
@@ -25,6 +28,21 @@ struct Juni {
   static func main() async {
     umask(0o077)
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.count == 2, args[0] == "--pdf-worker", let page = Int(args[1]) {
+      do { print(try PDFText.worker(page)) } catch { print(error.localizedDescription) }
+      return
+    }
+    if args == ["--serve-glimmer"] {
+      do { try await MeiHost.serve() } catch {
+        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+        exit(1)
+      }
+      return
+    }
+    if args == ["--js-worker"] {
+      LocalCompute.worker()
+      return
+    }
     if args == ["--version"] {
       print("juni " + version)
       return
@@ -33,12 +51,18 @@ struct Juni {
       print(help)
       return
     }
-    if args == ["acp"]
+    let startMei = args == ["acp", "--glimmer-tools", "--start-mei"]
+    let glimmerTools = startMei || args == ["acp", "--glimmer-tools"]
+    if glimmerTools || args == ["acp"]
       || (args.prefix(2) == ["acp", "--fixtures"]
         && (args.count == 3 || (args.count == 4 && args.last == "--approve-fixtures")))
     {
-      let parent = args.count > 1 ? URL(fileURLWithPath: args[2]).resolvingSymlinksInPath() : nil
-      let server = ACP(parent: parent, preapproved: args.count == 4)
+      let parent =
+        !glimmerTools && args.count > 2
+        ? URL(fileURLWithPath: args[2]).resolvingSymlinksInPath() : nil
+      let server = ACP(
+        parent: parent, preapproved: args.count == 4, glimmerTools: glimmerTools, startMei: startMei
+      )
       let reader = Task.detached {
         while let line = readLine() { await server.receive(line) }
       }
@@ -47,6 +71,10 @@ struct Juni {
       return
     }
     do {
+      if args.first == "work" {
+        try await ProjectCommand.run(Array(args.dropFirst()))
+        return
+      }
       if args.first == "documents" {
         try await DocumentCommand.run(args)
         return

@@ -8,7 +8,32 @@ struct Failure: LocalizedError {
   var errorDescription: String? { message }
 }
 
+struct ContextLimit: LocalizedError {
+  var errorDescription: String? {
+    "This question and its tool results exceed Mei’s context window. Narrow the question or use a smaller source."
+  }
+}
+
 struct Reply {
+  var expectedModel = "majorana-1"
+
+  var emptyStop: Bool {
+    finish == "stop" && calls.isEmpty
+      && content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  func validateAnswer() throws {
+    guard finish == "stop" else {
+      throw Failure("Unexpected finish reason: " + (finish ?? "missing"))
+    }
+    guard calls.isEmpty else {
+      throw Failure("Mei returned tool fragments without a tool_calls finish. No actions taken.")
+    }
+    guard !emptyStop else {
+      let tokens = (usage["completion_tokens"] as? Int).map { " (\($0) generated tokens)" } ?? ""
+      throw Failure("Mei finished without visible text" + tokens + ". Try a shorter question.")
+    }
+  }
   var content = ""
   var calls: [Int: Object] = [:]
   var finish: String?
@@ -18,7 +43,7 @@ struct Reply {
     if let error = frame["error"] as? Object {
       throw Failure(error["message"] as? String ?? "Mei stream error")
     }
-    guard frame["model"] as? String == "majorana-1",
+    guard frame["model"] as? String == expectedModel,
       let choices = frame["choices"] as? [Object]
     else { throw Failure("Unexpected Mei frame") }
     if let counts = frame["usage"] as? Object { usage = counts }
@@ -58,10 +83,11 @@ final class LocalOnly: NSObject, URLSessionTaskDelegate {
 @MainActor
 struct Mei {
   static func stream(
-    messages: [Object], tools: [Object] = [], benchmark: Benchmark? = nil, seed: Int? = nil, emit: (String) -> Void
+    messages: [Object], model: String = "majorana-1", tools: [Object] = [],
+    benchmark: Benchmark? = nil, seed: Int? = nil, emit: (String) -> Void
   ) async throws -> Reply {
     var body: Object = [
-      "model": "majorana-1", "messages": messages, "stream": true,
+      "model": model, "messages": messages, "stream": true,
       "stream_options": ["include_usage": true], "temperature": 0,
       "reasoning_effort": "low", "max_tokens": 2048,
     ]
@@ -88,9 +114,16 @@ struct Mei {
       guard http.statusCode == 200 else {
         var data = Data()
         for try await byte in bytes.prefix(4096) { data.append(byte) }
+        if model == "glimmer-1.5-iq3", http.statusCode == 400,
+          let object = try? JSONSerialization.jsonObject(with: data) as? Object,
+          let error = object["error"] as? Object,
+          error["code"] as? String == "context_length_exceeded"
+        {
+          throw ContextLimit()
+        }
         throw Failure("Mei HTTP \(http.statusCode) " + String(decoding: data, as: UTF8.self))
       }
-      var reply = Reply()
+      var reply = Reply(expectedModel: model)
       for try await line in bytes.lines where line.hasPrefix("data:") {
         try Task.checkCancellation()
         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)

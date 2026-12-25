@@ -20,6 +20,32 @@ struct DocumentLibrary {
 
   let sources: [Source]
 
+  // Interactive projects can contain other files. The caller collects only
+  // scoped text through ProjectFiles and never opens a model-supplied URL.
+  init(project: ProjectFiles, path: String) throws {
+    let names = try project.list(path, limit: 401)
+    guard names.count <= 400 else { throw Failure("Choose a smaller folder for document search.") }
+    let documents = names.filter(Passage.validName)
+    guard (1...64).contains(documents.count) else {
+      throw Failure("Choose a folder with 1–64 lowercase .txt documents.")
+    }
+    var budget = 4 * 1024 * 1024
+    var items = [Source]()
+    for name in documents {
+      try Task.checkCancellation()
+      let text = try project.read(path == "." ? name : path + "/" + name)
+      budget -= text.utf8.count
+      guard budget >= 0 else { throw Failure("Choose fewer documents (4 MiB total).") }
+      let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(
+        String.init)
+      guard lines.count <= 40000, lines.allSatisfy({ $0.utf8.count <= 1024 }) else {
+        throw Failure("Document lines exceed bounds in " + name)
+      }
+      items.append(Source(name: name, hash: digest(Data(text.utf8)), lines: lines))
+    }
+    sources = items
+  }
+
   init(_ directory: URL) throws {
     let path = directory.standardizedFileURL.path
     let root = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

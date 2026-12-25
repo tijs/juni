@@ -6,7 +6,8 @@ func digest(_ data: Data) -> String {
 }
 
 struct Call {
-  let id: String
+  var id: String
+  var worker: String?
   let name: String
   let args: [String: String]
 
@@ -20,6 +21,10 @@ struct Call {
     ("run_tests", "Run the visible tests against the current files.", []),
   ]
   static var schemas: [Object] {
+    schemas(for: definitions)
+  }
+
+  static func schemas(for definitions: [(String, String, [String])]) -> [Object] {
     definitions.map { name, description, fields in
       let props = Dictionary(uniqueKeysWithValues: fields.map { ($0, ["type": "string"]) })
       let parameters: Object = [
@@ -32,11 +37,11 @@ struct Call {
     }
   }
 
-  init(_ raw: Object) throws {
+  init(_ raw: Object, definitions: [(String, String, [String])] = Call.definitions) throws {
     guard let id = raw["id"] as? String, !id.isEmpty,
       let function = raw["function"] as? Object,
       let name = function["name"] as? String,
-      let fields = Self.definitions.first(where: { $0.0 == name })?.2,
+      let fields = definitions.first(where: { $0.0 == name })?.2,
       let json = function["arguments"] as? String,
       let args = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8)),
       Set(fields) == Set(args.keys)
@@ -46,8 +51,37 @@ struct Call {
     self.args = args
   }
 
-  var kind: String { name == "run_tests" ? "execute" : name == "read_file" ? "read" : "edit" }
-  var title: String { name + (args["path"].map { " " + $0 } ?? "") }
+  var kind: String {
+    switch name {
+    case "read_file", "list_files", "reopen", "read_pdf", "context": return "read"
+    case "web_search", "search", "documents", "recall": return "search"
+    case "fetch", "download": return "fetch"
+    case "execute", "repl", "run_tests", "check_js", "spawn", "ask": return "execute"
+    default: return "edit"
+    }
+  }
+  var title: String {
+    let details = [
+      "query", "url", "path", "page", "command", "code", "check", "key", "number", "name", "to",
+      "action", "task",
+    ]
+    .compactMap {
+      args[$0]
+    }
+    let label =
+      (worker.map { "[" + $0 + "] " } ?? "") + (name == "web_search" ? "Search Bing" : name)
+    let text = ([label] + details).joined(separator: " ")
+    return String(
+      text.unicodeScalars.map { scalar in
+        if CharacterSet.controlCharacters.contains(scalar)
+          || scalar.properties.generalCategory == .format
+        {
+          return Character(" ")
+        }
+        return Character(scalar)
+      })
+  }
+
 }
 
 struct Workspace {

@@ -55,10 +55,10 @@ In the terminal where you set `JUNI`, try a text prompt.
 ## ACP and fixtures
 
 Register a local ACP provider with the executable and argument `acp`.
-The T3 model label is `default`. Juni always requests `majorana-1`.
-Text sessions accept text blocks and stream updates. Cancellation releases
-the active request. Juni has no general terminal, network tool, MCP client
-or unrestricted project access.
+The T3 model label is `default`. Plain `juni acp` requests `majorana-1`.
+The experimental [Glimmer toolkit](TOOLS.md) has a separate opt-in mode.
+Plain ACP sessions accept text blocks and stream replies. Cancellation stops
+the active request. This mode has no tools.
 
 To enable coding, add `--fixtures` followed by an absolute parent directory
 containing disposable copies of the Windows package. Open a direct child
