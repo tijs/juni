@@ -51,3 +51,49 @@ import Testing
   #expect(names == ["tool_search", "write_file"])
   #expect(try ProjectFiles(root).list(".").isEmpty)
 }
+
+@Test func stableRowsAndChainedOutputAreIndependent() {
+  for policy in [CalculationInput.Policy.previous, .explain, .stable] {
+    var calculation = CalculationInput(policy)
+    calculation.record(tool: "read_file", result: "4\n7")
+    calculation.record(tool: "repl", result: "11")
+    #expect(calculation.value == (policy == .stable ? "4\n7" : "11"))
+    calculation.record(tool: "read_file", result: "new")
+    #expect(calculation.value == "new")
+    calculation.record(tool: "fetch", result: nil)
+    #expect(calculation.value == nil)
+    calculation.record(tool: "read_file", result: "other")
+    calculation.clear()
+    #expect(calculation.value == nil)
+  }
+}
+
+@MainActor @Test func historicalInputIsExplicitAndRediscoveryIsFresh() async throws {
+  let root = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let parent = try Toolkit(
+    root, discovery: ToolDiscovery(policy: .calculator),
+    calculationPolicy: .stable, storage: root.appendingPathComponent("state"))
+  let help = try #require(parent.definitions.first { $0.0 == "repl" }?.1)
+  #expect(help.contains("last non-REPL"))
+  #expect(!help.contains("previous result as text"))
+  let session = Agent(toolkit: parent)
+  session.approve = { _ in true }
+  let search: Object = [
+    "id": "lookup", "function": ["name": "tool_search", "arguments": #"{"query":"read_file"}"#],
+  ]
+  try await session.perform(search, assistant: ["role": "assistant", "tool_calls": [search]])
+  #expect(parent.definitions.map(\.0).contains("read_file"))
+  try Data("receipt359".utf8).write(to: root.appendingPathComponent("note.txt"))
+  let read: Object = [
+    "id": "read", "function": ["name": "read_file", "arguments": #"{"path":"note.txt"}"#],
+  ]
+  try await session.perform(read, assistant: ["role": "assistant", "tool_calls": [read]])
+  _ = try await session.turn("/juni save experiment")
+  let fresh = try Toolkit(
+    root, discovery: ToolDiscovery(policy: .calculator),
+    calculationPolicy: .stable, storage: root.appendingPathComponent("state"))
+  _ = try await Agent(toolkit: fresh).turn("/juni resume experiment")
+  #expect(fresh.memory.entries.contains { $0.excerpt.contains("receipt359") })
+  #expect(fresh.definitions.map(\.0) == ["repl", "tool_search"])
+}

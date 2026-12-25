@@ -112,11 +112,12 @@ final class ACP {
           #if JUNI_DISCOVERY_STUDY
             let env = ProcessInfo.processInfo.environment
             guard glimmerTools, !startMei,
+              let input = CalculationInput.Policy(rawValue: env["JUNI_REPL_INPUT"] ?? "previous"),
               let policy = ToolDiscovery.Policy(rawValue: env["JUNI_POLICY"] ?? ""),
               let path = env["JUNI_STUDY_STORAGE"], path.hasPrefix("/")
             else { return fail("Expected isolated discovery study settings") }
             let strategy = ToolDiscovery(policy: policy, resetEachTurn: env["JUNI_RESET"] == "1")
-            agent = try Agent(toolkit: Toolkit(directory, discovery: strategy,
+            agent = try Agent(toolkit: Toolkit(directory, discovery: strategy, calculationPolicy: input,
               storage: URL(fileURLWithPath: path, isDirectory: true)))
           #else
             agent =

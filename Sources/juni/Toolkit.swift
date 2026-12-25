@@ -108,7 +108,8 @@ final class Toolkit {
       ["read_file", "read_pdf", "discover", "send", "wait"].contains($0.0)
     }
   }
-  var definitions: [ToolDiscovery.Definition] { discovery.visible(allowed) }
+  private var calculation = CalculationInput()
+  var definitions: [ToolDiscovery.Definition] { calculation.describe(discovery.visible(allowed)) }
   var instructionsForSession: String {
     discovery.canSearch
       ? Self.instructions + " If a capability is missing, use tool_search to find it first."
@@ -173,7 +174,10 @@ final class Toolkit {
     }
   }
   private var last: String?
-  func clearInput() { last = nil }
+  func clearInput() {
+    last = nil
+    calculation.clear()
+  }
   private(set) var evidence = [String: String]()
   private var hashes = [String: String]()
   private var calculator: Calculator?
@@ -234,9 +238,11 @@ final class Toolkit {
   let store: SessionStore
   init(
     _ directory: URL, startMei: Bool = false, discovery: ToolDiscovery = ToolDiscovery(),
+    calculationPolicy: CalculationInput.Policy = .previous,
     storage: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
       ".local/share/juni/checkpoints")
   ) throws {
+    calculation = CalculationInput(calculationPolicy)
     self.discovery = discovery
     self.startMei = startMei
     files = try ProjectFiles(directory)
@@ -463,7 +469,7 @@ final class Toolkit {
     case "repl":
       let worker = calculator ?? Calculator()
       calculator = worker
-      do { result = try await worker.evaluate(args["code"]!, input: last ?? "") } catch let error
+      do { result = try await worker.evaluate(args["code"]!, input: calculation.value ?? "") } catch let error
         as ScriptError
       {
         throw error
@@ -486,6 +492,7 @@ final class Toolkit {
       memory.record(call.title, text: result, versions: sources)
     }
     last = result.utf8.count <= ProjectFiles.textLimit ? result : nil
+    calculation.record(tool: call.name, result: last)
     if result.isEmpty { return "(empty result)" }
     let preview = String(decoding: result.utf8.prefix(3000), as: UTF8.self)
     if result.utf8.count <= 3000 { return preview }
