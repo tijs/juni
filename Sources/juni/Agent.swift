@@ -22,7 +22,7 @@ final class Agent {
     benchmark = nil
     workspace = nil
     journal = nil
-    history = [["role": "system", "content": Toolkit.instructions]]
+    history = [["role": "system", "content": toolkit.instructionsForSession]]
   }
 
   init(benchmark: Benchmark, system: String) {
@@ -152,13 +152,15 @@ final class Agent {
     else { throw Failure("Invalid tool call IDs") }
     history.append(assistant)
     remaining = calls
+    // A search can only expose capabilities for the next model response.
+    let offered = toolkit?.definitions ?? Call.definitions
     while !remaining.isEmpty {
       try Task.checkCancellation()
-      try await performNext(remaining.removeFirst())
+      try await performNext(remaining.removeFirst(), offered: offered)
     }
   }
 
-  private func performNext(_ raw: Object) async throws {
+  private func performNext(_ raw: Object, offered: [ToolDiscovery.Definition]) async throws {
     guard let id = raw["id"] as? String, !id.isEmpty else {
       throw Failure("No tool workspace or ID")
     }
@@ -167,7 +169,7 @@ final class Agent {
     try record("call", ["call": raw])
     let call: Call
     do {
-      call = try Call(raw, definitions: toolkit?.definitions ?? Call.definitions)
+      call = try Call(raw, definitions: offered)
     } catch {
       toolkit?.clearInput()
       try finishCall(error.localizedDescription, success: false)
@@ -417,7 +419,7 @@ final class Agent {
     if let toolkit, prompt.hasPrefix("/juni ") {
       return try checkpointCommand(prompt, toolkit: toolkit)
     }
-    toolkit?.startTurn()
+    toolkit?.startTurn(prompt)
     try reconcile()
     toolkit?.memory.record("Question", text: prompt)
     history.append(["role": "user", "content": prompt])

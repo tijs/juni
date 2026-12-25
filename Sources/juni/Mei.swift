@@ -93,7 +93,12 @@ struct Mei {
     ]
     if let seed { body["seed"] = seed }
     if !tools.isEmpty { body["tools"] = tools }
-    let base = benchmark?.endpoint ?? URL(string: "http://127.0.0.1:18241")!
+    #if JUNI_DISCOVERY_STUDY
+      let base = URL(string: "http://127.0.0.1:18247")!
+      body["seed"] = 17
+    #else
+      let base = benchmark?.endpoint ?? URL(string: "http://127.0.0.1:18241")!
+    #endif
     var request = URLRequest(url: base.appendingPathComponent("v1/chat/completions"))
     if let benchmark {
       body["max_tokens"] = benchmark.reserve

@@ -101,12 +101,20 @@ final class Toolkit {
   var allowance = TurnAllowance()
   var relay: (Object) -> Void = { _ in }
   var isChild: Bool { member != nil }
-  var definitions: [(String, String, [String])] {
+  private var discovery = ToolDiscovery()
+  private var allowed: [ToolDiscovery.Definition] {
     if !isChild { return Self.definitions }
     return Self.definitions.filter {
       ["read_file", "read_pdf", "discover", "send", "wait"].contains($0.0)
     }
   }
+  var definitions: [ToolDiscovery.Definition] { discovery.visible(allowed) }
+  var instructionsForSession: String {
+    discovery.canSearch
+      ? Self.instructions + " If a capability is missing, use tool_search to find it first."
+      : Self.instructions
+  }
+
   private init(parent: Toolkit, member: Intercom.Member) {
     self.startMei = parent.startMei
     self.files = parent.files
@@ -225,10 +233,11 @@ final class Toolkit {
   }
   let store: SessionStore
   init(
-    _ directory: URL, startMei: Bool = false,
+    _ directory: URL, startMei: Bool = false, discovery: ToolDiscovery = ToolDiscovery(),
     storage: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
       ".local/share/juni/checkpoints")
   ) throws {
+    self.discovery = discovery
     self.startMei = startMei
     files = try ProjectFiles(directory)
     store = SessionStore(directory: storage, projectID: try files.projectID(directory))
@@ -242,7 +251,8 @@ final class Toolkit {
     if memory.plan?.blocker == nil { interrupt("Restored. Recheck sources before continuing.") }
     for entry in memory.entries { evidence.merge(entry.versions) { _, latest in latest } }
   }
-  func startTurn() {
+  func startTurn(_ prompt: String = "") {
+    discovery.begin(prompt, allowed: allowed)
     if !isChild { allowance = TurnAllowance() }
     receipt = nil
     denied.removeAll()
@@ -332,6 +342,9 @@ final class Toolkit {
     let result: String
     var sources = [String: String]()
     switch call.name {
+    case "tool_search":
+      // Discovery must not overwrite the data a newly found tool will consume.
+      return try discovery.search(args["query"]!, allowed: allowed)
     case "discover": result = (owner ?? self).memory.team.directory
     case "send":
       let id = try (owner ?? self).memory.team.send(

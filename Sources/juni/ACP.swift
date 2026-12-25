@@ -109,8 +109,19 @@ final class ACP {
           agent = try Agent(workspace: workspace, journal: Juni.sessionFile(key), resume: resume)
         } else {
           guard !resume else { return fail("Only scoped coding sessions can be loaded") }
-          agent =
-            glimmerTools ? try Agent(toolkit: Toolkit(directory, startMei: startMei)) : try Agent()
+          #if JUNI_DISCOVERY_STUDY
+            let env = ProcessInfo.processInfo.environment
+            guard glimmerTools, !startMei,
+              let policy = ToolDiscovery.Policy(rawValue: env["JUNI_POLICY"] ?? ""),
+              let path = env["JUNI_STUDY_STORAGE"], path.hasPrefix("/")
+            else { return fail("Expected isolated discovery study settings") }
+            let strategy = ToolDiscovery(policy: policy, resetEachTurn: env["JUNI_RESET"] == "1")
+            agent = try Agent(toolkit: Toolkit(directory, discovery: strategy,
+              storage: URL(fileURLWithPath: path, isDirectory: true)))
+          #else
+            agent =
+              glimmerTools ? try Agent(toolkit: Toolkit(directory, startMei: startMei)) : try Agent()
+          #endif
         }
         agent.update = { [weak self] change in
           self?.send(["method": "session/update", "params": ["sessionId": key, "update": change]])

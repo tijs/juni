@@ -54,7 +54,7 @@ struct Call {
   var kind: String {
     switch name {
     case "read_file", "list_files", "reopen", "read_pdf", "context": return "read"
-    case "web_search", "search", "documents", "recall": return "search"
+    case "tool_search", "web_search", "search", "documents", "recall": return "search"
     case "fetch", "download": return "fetch"
     case "execute", "repl", "run_tests", "check_js", "spawn", "ask": return "execute"
     default: return "edit"
