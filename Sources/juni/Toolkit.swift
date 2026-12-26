@@ -116,6 +116,7 @@ final class Toolkit {
   var instructionsForSession: String {
     discovery.canSearch
       ? Self.instructions + " If a capability is missing, use tool_search to find it first."
+        + discovery.systemGuide(allowed: allowed)
       : Self.instructions
   }
 

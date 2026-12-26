@@ -5,7 +5,7 @@ struct ToolDiscovery {
   typealias Definition = (String, String, [String])
   enum Policy: String {
     case full, compact, brief, search, calculator, reader, files, core, automatic, hybrid, linked
-    case feedback
+    case feedback, guide, directory
   }
   static let lookup: Definition = (
     "tool_search",
@@ -29,8 +29,31 @@ struct ToolDiscovery {
     case .calculator: ["repl"]
     case .reader: ["read_file"]
     case .files: ["list_files", "read_file"]
-    case .core, .hybrid, .linked: ["list_files", "read_file", "write_file"]
+    case .core, .hybrid, .linked, .guide, .directory: ["list_files", "read_file", "write_file"]
     default: []
+    }
+  }
+
+  func systemGuide(allowed: [Definition]) -> String {
+    let hidden = allowed.map(\.0).filter { !core.contains($0) }
+    guard !hidden.isEmpty else { return "" }
+    switch policy {
+    case .guide:
+      let topics: [String: String] = [
+        "search": "project search", "edit_file": "precise edits", "read_pdf": "PDF reading",
+        "documents": "document comparison", "repl": "JavaScript calculations",
+        "check_js": "saved JavaScript tests", "execute": "limited text commands",
+        "web_search": "web search", "fetch": "public pages", "download": "downloads",
+        "recall": "session history", "remember": "notes", "context": "budgets",
+        "plan": "planning", "progress": "progress tracking", "spawn": "read-only helpers",
+        "send": "team messages",
+      ]
+      let labels = hidden.compactMap { topics[$0] }
+      guard !labels.isEmpty else { return "" }
+      return " Searchable capabilities include " + labels.joined(separator: ", ") + "."
+    case .directory:
+      return " Searchable tool names (find before calling): " + hidden.joined(separator: ", ") + "."
+    default: return ""
     }
   }
 

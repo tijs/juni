@@ -166,3 +166,21 @@ import Testing
   #expect(approvals == 0)
   #expect(toolkit.memory.plan == nil)
 }
+
+@MainActor @Test func systemHintsAreScopedAndDoNotUnlockTools() throws {
+  let all = Toolkit.definitions
+  let core = ToolDiscovery(policy: .core)
+  #expect(core.systemGuide(allowed: all).isEmpty)
+  for policy in [ToolDiscovery.Policy.guide, .directory] {
+    let study = ToolDiscovery(policy: policy)
+    #expect(study.visible(all).map(\.0) == core.visible(all).map(\.0))
+    let hint = study.systemGuide(allowed: all)
+    #expect(hint.contains(policy == .guide ? "JavaScript calculations" : "repl"))
+    #expect(!hint.contains("read_file"))
+    #expect(!hint.contains("input is"))
+    #expect(study.systemGuide(allowed: all.filter { $0.0 == "read_file" }).isEmpty)
+    let subset = study.systemGuide(allowed: all.filter { $0.0 == "read_pdf" })
+    #expect(!subset.contains("JavaScript") && !subset.contains("repl"))
+    #expect(!study.visible(all).map(\.0).contains("repl"))
+  }
+}
