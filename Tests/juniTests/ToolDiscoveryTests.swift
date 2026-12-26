@@ -53,7 +53,7 @@ import Testing
 }
 
 @Test func stableRowsAndChainedOutputAreIndependent() {
-  for policy in [CalculationInput.Policy.previous, .explain, .stable] {
+  for policy in [CalculationInput.Policy.previous, .explain, .stable, .example] {
     var calculation = CalculationInput(policy)
     calculation.record(tool: "read_file", result: "4\n7")
     calculation.record(tool: "repl", result: "11")
@@ -182,5 +182,21 @@ import Testing
     let subset = study.systemGuide(allowed: all.filter { $0.0 == "read_pdf" })
     #expect(!subset.contains("JavaScript") && !subset.contains("repl"))
     #expect(!study.visible(all).map(\.0).contains("repl"))
+  }
+}
+
+@MainActor @Test func calculationExampleOnlyAffectsOfferedREPLHelp() throws {
+  let policy = CalculationInput(.example)
+  let original = Toolkit.definitions
+  let described = policy.describe(original)
+  #expect(original.map(\.0) == described.map(\.0))
+  #expect(original.map(\.2) == described.map(\.2))
+  for (before, after) in zip(original, described) {
+    if before.0 == "repl" {
+      #expect(after.1.hasPrefix(before.1))
+      #expect(after.1.contains("var rows"))
+    } else {
+      #expect(after.1 == before.1)
+    }
   }
 }
