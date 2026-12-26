@@ -172,7 +172,8 @@ final class Agent {
       call = try Call(raw, definitions: offered)
     } catch {
       toolkit?.clearInput()
-      try finishCall(error.localizedDescription, success: false)
+      let message = toolkit?.correction(raw, offered: offered) ?? error.localizedDescription
+      try finishCall(message, success: false)
       return
     }
     update([

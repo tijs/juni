@@ -97,3 +97,72 @@ import Testing
   #expect(fresh.memory.entries.contains { $0.excerpt.contains("receipt359") })
   #expect(fresh.definitions.map(\.0) == ["repl", "tool_search"])
 }
+
+@MainActor @Test func linkedVerificationNeedsSuccessfulReadAndSeparateApproval() async throws {
+  let root = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let toolkit = try Toolkit(root, discovery: ToolDiscovery(policy: .linked, resetEachTurn: true))
+  let agent = Agent(toolkit: toolkit)
+  var approvals = [String]()
+  agent.approve = { call in
+    approvals.append(call.name)
+    return call.name == "read_file"
+  }
+  let read: Object = [
+    "id": "read", "function": ["name": "read_file", "arguments": #"{"path":"sample.js"}"#],
+  ]
+  let check: Object = [
+    "id": "verify",
+    "function": ["name": "check_js", "arguments": #"{"path":"sample.js","check":"x === 3"}"#],
+  ]
+  try await agent.perform(read, assistant: ["role": "assistant", "tool_calls": [read]])
+  #expect(!toolkit.definitions.map(\.0).contains("check_js"))
+  try Data("const x = 3".utf8).write(to: root.appendingPathComponent("sample.js"))
+  try await agent.perform(read, assistant: ["role": "assistant", "tool_calls": [read, check]])
+  #expect(approvals == ["read_file", "read_file"])
+  #expect(toolkit.definitions.map(\.0).contains("check_js"))
+  try await agent.perform(check, assistant: ["role": "assistant", "tool_calls": [check]])
+  #expect(approvals.last == "check_js")
+  toolkit.startTurn()
+  #expect(!toolkit.definitions.map(\.0).contains("check_js"))
+}
+
+@MainActor @Test func briefPreservesFieldsAndConstraints() throws {
+  let all = Toolkit.definitions
+  let brief = ToolDiscovery(policy: .brief)
+  let visible = brief.visible(all)
+  #expect(visible.map(\.0) == all.map(\.0))
+  #expect(visible.map(\.2) == all.map(\.2))
+  #expect(!brief.canSearch)
+  #expect(visible.first { $0.0 == "execute" }?.1 == all.first { $0.0 == "execute" }?.1)
+  #expect(visible.first { $0.0 == "repl" }?.1.contains("lines") == true)
+  var linked = ToolDiscovery(policy: .linked)
+  linked.didRead("example.js.txt")
+  #expect(linked.disclosed.isEmpty)
+  linked.didRead("example.js")
+  #expect(!linked.visible(all.filter { $0.0 == "read_file" }).map(\.0).contains("check_js"))
+}
+
+@MainActor @Test func correctionOnlyNamesAnOfferedToolAndNeverExecutesIt() async throws {
+  let policy = ToolDiscovery(policy: .feedback)
+  let all = Toolkit.definitions
+  let raw: Object = [
+    "id": "p", "function": ["name": "plan.plan", "arguments": #"{"objective":"x","steps":"y"}"#],
+  ]
+  #expect(policy.correction(raw, offered: all)?.contains("name plan ") == true)
+  #expect(policy.correction(raw, offered: []) == nil)
+  #expect(ToolDiscovery().correction(raw, offered: all) == nil)
+  #expect(policy.visible(all).map(\.0) == all.map(\.0))
+  let root = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let toolkit = try Toolkit(root, discovery: policy)
+  let agent = Agent(toolkit: toolkit)
+  var approvals = 0
+  agent.approve = { _ in
+    approvals += 1
+    return true
+  }
+  try await agent.perform(raw, assistant: ["role": "assistant", "tool_calls": [raw]])
+  #expect(approvals == 0)
+  #expect(toolkit.memory.plan == nil)
+}

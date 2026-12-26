@@ -110,6 +110,9 @@ final class Toolkit {
   }
   private var calculation = CalculationInput()
   var definitions: [ToolDiscovery.Definition] { calculation.describe(discovery.visible(allowed)) }
+  func correction(_ raw: Object, offered: [ToolDiscovery.Definition]) -> String? {
+    discovery.correction(raw, offered: offered)
+  }
   var instructionsForSession: String {
     discovery.canSearch
       ? Self.instructions + " If a capability is missing, use tool_search to find it first."
@@ -393,6 +396,7 @@ final class Toolkit {
       evidence[path] = sources[path]
     case "read_file":
       result = try files.read(path)
+      discovery.didRead(path)
       hashes[path] = digest(Data(result.utf8))
       evidence[path] = hashes[path]
       sources[path] = hashes[path]

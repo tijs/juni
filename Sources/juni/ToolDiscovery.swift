@@ -4,7 +4,8 @@ import Foundation
 struct ToolDiscovery {
   typealias Definition = (String, String, [String])
   enum Policy: String {
-    case full, compact, search, calculator, reader, files, core, automatic, hybrid
+    case full, compact, brief, search, calculator, reader, files, core, automatic, hybrid, linked
+    case feedback
   }
   static let lookup: Definition = (
     "tool_search",
@@ -21,20 +22,23 @@ struct ToolDiscovery {
   }
 
   var canSearch: Bool {
-    ![.full, .compact, .automatic].contains(policy)
+    ![.full, .feedback, .compact, .brief, .automatic].contains(policy)
   }
   private var core: Set<String> {
     switch policy {
     case .calculator: ["repl"]
     case .reader: ["read_file"]
     case .files: ["list_files", "read_file"]
-    case .core, .hybrid: ["list_files", "read_file", "write_file"]
+    case .core, .hybrid, .linked: ["list_files", "read_file", "write_file"]
     default: []
     }
   }
 
   func visible(_ allowed: [Definition]) -> [Definition] {
-    if policy == .full { return allowed }
+    if policy == .full || policy == .feedback { return allowed }
+    if policy == .brief {
+      return allowed.map { ($0.0, Self.brief[$0.0] ?? $0.1, $0.2) }
+    }
     if policy == .compact {
       return allowed.map { name, description, fields in
         let first =
@@ -44,6 +48,46 @@ struct ToolDiscovery {
     }
     let names = core.union(disclosed)
     return allowed.filter { names.contains($0.0) } + (canSearch ? [Self.lookup] : [])
+  }
+
+  // Keep the command whitelist and preconditions that truncation loses.
+  private static let brief: [String: String] = [
+    "recall": "Search session history. Empty query for recent items.",
+    "reopen": "Recall number to excerpt. Recheck current sources.",
+    "check_js": "Run a Boolean test on a freshly read .js file in isolation. Reread after edits.",
+    "remember": "Pin across turns. Six notes of 240 bytes each.",
+    "forget": "Unpin, keeping history.",
+    "context": "Show budgets and notes.",
+    "plan": "Start newline-separated steps. Each needs a successful observation.",
+    "progress": "Show, finish checked step, block with reason or resume before retry.",
+    "spawn": "One read-only file check per child. Unique lowercase name. Waits for reply.",
+    "discover": "List teammates and tasks.",
+    "send": "Message teammate without granting access.",
+    "ask": "Ask existing child and await reply.",
+    "wait": "Collect incoming messages.",
+    "list_files": "List directory (. for root).",
+    "read_pdf": "Read PDF page from 1. Cite file and page.",
+    "read_file": "Read UTF-8 file into REPL input.",
+    "documents": "Search directory .txt files (. for root). Cite file:line. Repeat on revision.",
+    "search": "Find literal project text (. for root).",
+    "write_file": "Create UTF-8 or replace after reading. Prefer edits. $last uses full last result.",
+    "edit_file": "Replace one unique exact match after read_file.",
+    "web_search": "Public Bing links and snippets.",
+    "fetch": "Public HTTP(S) text into REPL input. No redirects.",
+    "download": "Public HTTP(S) to new file, 32 MiB max. Never execute.",
+    "repl": "Persistent JavaScript. input is the previous result as text. lines holds rows. Last expression returned. No files, network or console.",
+  ]
+
+  mutating func didRead(_ path: String) {
+    if policy == .linked && path.hasSuffix(".js") { disclosed.insert("check_js") }
+  }
+
+  func correction(_ raw: Object, offered: [Definition]) -> String? {
+    guard policy == .feedback, let function = raw["function"] as? Object,
+      let name = function["name"] as? String,
+      let match = offered.first(where: { name == $0.0 + "." + $0.0 })
+    else { return nil }
+    return "Nothing ran. Use the exact tool name \(match.0) without a prefix."
   }
 
   private static let synonyms: [String: String] = [
