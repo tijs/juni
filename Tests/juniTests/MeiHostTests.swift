@@ -26,3 +26,10 @@ import Testing
   try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
   #expect(throws: Failure.self) { try MeiHost.lock(alias) }
 }
+
+@Test func glimmerInheritsMeiPrefixReusePolicy() {
+  let arguments = MeiHost.launchArguments
+  #expect(arguments.contains("muse-glimmer-1.5-mlx"))
+  #expect(!arguments.contains("--cache-mode"))
+  #expect(!arguments.contains("--cache-reuse"))
+}

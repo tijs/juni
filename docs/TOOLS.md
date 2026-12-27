@@ -8,8 +8,8 @@ leave the model on **default**.
 
 Automatic startup expects an Apple Silicon Mac with at least 32 GiB of
 memory, Mei at `/opt/homebrew/bin/mei` and a locally installed
-`muse-glimmer-1.5-mlx` checkpoint. We tested Mei 1.4.0 with the matching
-DFlash2 draft. Juni does not install weights. It checks the local service
+`muse-glimmer-1.5-mlx` checkpoint. Mei 1.5.0 reuses matching prompt prefixes by default with the verified
+DFlash2 draft. Juni inherits the server’s cache policy. Juni does not install weights. It checks the local service
 before sending work, leaves a compatible running service under its owner's
 control and stops its own server after five idle minutes.
 
@@ -164,7 +164,7 @@ This build accepts `juni acp --glimmer-tools`. Start Mei with the Glimmer checkp
 ```sh
 mei --model muse-glimmer-1.5-mlx --served-model-id glimmer-1.5-iq3 \
     --port 18241 --context-cap 8192 --max-tokens 2048 \
-    --cache-mode off --reasoning-effort low
+    --reasoning-effort low
 ```
 
 Set the ACP client command to the built executable with arguments `acp` and `--glimmer-tools`. Omit `--start-mei` when you manage Mei yourself. Plain `juni acp`, document mode, scoped fixtures and benchmark mode retain their existing defaults.

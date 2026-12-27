@@ -5,6 +5,10 @@ import Foundation
 @MainActor
 enum MeiHost {
   nonisolated static let model = "glimmer-1.5-iq3"
+  nonisolated static let launchArguments = [
+    "--model", "muse-glimmer-1.5-mlx", "--served-model-id", model, "--port", "18241",
+    "--context-cap", "8192", "--max-tokens", "2048", "--reasoning-effort", "low",
+  ]
   static let address = URL(string: "http://127.0.0.1:18241/v1/mei/status")!
   static let home = FileManager.default.homeDirectoryForCurrentUser
   static let root = home.appendingPathComponent(".local/share/juni/runtime")
@@ -147,11 +151,7 @@ enum MeiHost {
     var low = try memory()
     let proc = Process()
     proc.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/mei")
-    proc.arguments = [
-      "--model", "muse-glimmer-1.5-mlx", "--served-model-id", model, "--port", "18241",
-      "--context-cap", "8192", "--max-tokens", "2048", "--cache-mode", "off", "--reasoning-effort",
-      "low",
-    ]
+    proc.arguments = launchArguments
     proc.currentDirectoryURL = root
     proc.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin:/opt/homebrew/bin"]
     proc.standardInput = FileHandle.nullDevice
