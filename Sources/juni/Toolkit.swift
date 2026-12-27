@@ -474,8 +474,10 @@ final class Toolkit {
     case "repl":
       let worker = calculator ?? Calculator()
       calculator = worker
-      do { result = try await worker.evaluate(args["code"]!, input: calculation.value ?? "") } catch let error
-        as ScriptError
+      do {
+        result = try await worker.evaluate(
+          args["code"]!, input: calculation.value ?? "", last: calculation.lastBinding)
+      } catch let error as ScriptError
       {
         throw error
       } catch {

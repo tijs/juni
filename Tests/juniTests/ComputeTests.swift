@@ -80,3 +80,29 @@ private final class ComputeTestBundle {}
     try await LocalCompute.check("throw Error('broken')", expression: "true", binary: binary)
   }
 }
+
+@MainActor @Test func combinedCalculationRetainsSourceAndChainsResults() async throws {
+  let binary =
+    ProcessInfo.processInfo.environment["JUNI_TEST_BINARY"]
+    ?? Bundle(for: ComputeTestBundle.self).bundleURL.deletingLastPathComponent()
+    .appendingPathComponent("juni").path
+  let worker = Calculator(binary: binary)
+  defer { worker.stop() }
+  var state = CalculationInput(.combined)
+  state.record(tool: "read_file", result: "4\n7\n")
+  func run(_ code: String) async throws -> String {
+    let output = try await worker.evaluate(code, input: state.value ?? "", last: state.lastBinding)
+    state.record(tool: "repl", result: output)
+    return output
+  }
+  #expect(try await run("last === '' && lines.map(Number).reduce((a,b)=>a+b)") == "11")
+  #expect(try await run("Number(last) / lines.length") == "5.5")
+  await #expect(throws: ScriptError.self) { try await run("throw Error('test')") }
+  #expect(try await run("Number(last) + Number(input[0])") == "9.5")
+  state.record(tool: "read_file", result: "new")
+  #expect(try await run("JSON.stringify([input,lines,last])") == #"["new",["new"],""]"#)
+  state.clear()
+  #expect(try await run("input.length + lines.length + last.length") == "0")
+  #expect(CalculationInput().lastBinding == nil)
+  #expect(CalculationInput(.combined).lastBinding == "")
+}

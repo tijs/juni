@@ -85,6 +85,9 @@ enum LocalCompute {
         else { return }
         context.exception = nil
         context.setObject(input, forKeyedSubscript: "input" as NSString)
+        if let last = args["last"] {
+          context.setObject(last, forKeyedSubscript: "last" as NSString)
+        }
         var rows = input.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(
           String.init)
         if rows.last == "" { rows.removeLast() }
@@ -144,9 +147,11 @@ final class Calculator {
     }
   }
 
-  func evaluate(_ code: String, input: String) async throws -> String {
+  func evaluate(_ code: String, input: String, last: String? = nil) async throws -> String {
     if proc.processIdentifier == 0 { try start() }
-    var packet = try JSONEncoder().encode(["code": code, "input": input])
+    var request = ["code": code, "input": input]
+    request["last"] = last
+    var packet = try JSONEncoder().encode(request)
     packet.append(10)
     var offset = 0
     var buffer = Data()
