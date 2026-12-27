@@ -13,6 +13,39 @@ DFlash2 draft. Juni does not install weights. It checks the local service
 before sending work, leaves a compatible running service under its owner's
 control and stops its own server after five idle minutes.
 
+## Lightweight mode
+
+When you ask Juni to read a note, the model usually has no need for the
+instructions for checking JavaScript or downloading a file. Lightweight
+mode lets it look up those instructions later.
+
+In T3, append `--lightweight` to the provider arguments above and start a
+new thread. From a shell, try either command with a folder you can safely
+experiment in.
+
+```sh
+juni acp --glimmer-tools --start-mei --lightweight
+juni work --start-mei --lightweight ./quotes "Which quote includes delivery?"
+```
+
+The first command waits for an ACP client. The second reads approval
+responses on standard input as described below.
+
+Juni initially supplies four tools, `list_files`, `read_file`, `write_file`
+and `tool_search`. The system prompt lists the names of the remaining
+tools. If the model needs one, it can search by name or purpose. The
+search runs locally and can add up to three tools to the next request.
+It does not search the web, open a project file or authorize any action.
+You can decline the search or the action itself.
+
+Discovered tools stay available in that session. Children keep their
+own restricted tool set. A fresh session starts from the original four
+tools, even when you resume a checkpoint.
+
+Shorter prompts can save time. Extra searches can also slow a task down
+or lead to a missed tool. If Juni struggles, remove `--lightweight` and
+start a new session to return to the full list. Saved files stay in place.
+
 ## Compare two quotes
 
 In a scratch folder put two text files named `birch.txt` and `ash.txt`.

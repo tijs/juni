@@ -8,10 +8,10 @@ final class ACP {
   private let fixtureParent: URL?
   private let preapproved: Bool
   private let glimmerTools: Bool
-  private let startMei: Bool
+  private let options: ProjectOptions
 
-  init(parent: URL?, preapproved: Bool, glimmerTools: Bool = false, startMei: Bool = false) {
-    self.startMei = startMei
+  init(parent: URL?, preapproved: Bool, glimmerTools: Bool = false, options: ProjectOptions = ProjectOptions()) {
+    self.options = options
     self.glimmerTools = glimmerTools
     fixtureParent = parent
     self.preapproved = preapproved
@@ -111,7 +111,7 @@ final class ACP {
           guard !resume else { return fail("Only scoped coding sessions can be loaded") }
           #if JUNI_DISCOVERY_STUDY
             let env = ProcessInfo.processInfo.environment
-            guard glimmerTools, !startMei,
+            guard glimmerTools, !options.auto,
               let input = CalculationInput.Policy(rawValue: env["JUNI_REPL_INPUT"] ?? "previous"),
               let policy = ToolDiscovery.Policy(rawValue: env["JUNI_POLICY"] ?? ""),
               let path = env["JUNI_STUDY_STORAGE"], path.hasPrefix("/")
@@ -121,7 +121,7 @@ final class ACP {
               storage: URL(fileURLWithPath: path, isDirectory: true)))
           #else
             agent =
-              glimmerTools ? try Agent(toolkit: Toolkit(directory, startMei: startMei)) : try Agent()
+              glimmerTools ? try Agent(toolkit: options.toolkit(directory)) : try Agent()
           #endif
         }
         agent.update = { [weak self] change in

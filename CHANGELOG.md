@@ -1,5 +1,19 @@
 # Juni releases
 
+## 0.4.0 · Find tools as you work
+
+Add `--lightweight` to a Glimmer project session to try a shorter tool
+list. Juni starts with directory listing, reading, writing and tool search.
+The model sees the other tool names and can ask for their instructions.
+You still approve individual actions. Remove the flag to show all tools
+in a new session.
+
+Juni now explains how to retry a doubled tool name such as `plan.plan`
+when the correct name is available. The rejected call does nothing.
+The JavaScript REPL keeps its existing input behavior.
+
+See [the setup guide](docs/TOOLS.md#lightweight-mode) for examples and limits.
+
 ## 0.3.0 · Carry a project forward
 
 Juni can now work on a folder through an ACP client or from the command

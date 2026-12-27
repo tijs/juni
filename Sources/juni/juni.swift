@@ -2,20 +2,21 @@ import Foundation
 
 @main @MainActor
 struct Juni {
-  nonisolated static let version = "0.3.0"
+  nonisolated static let version = "0.4.0"
   nonisolated static let help = """
     Juni — a local Swift agent harness for Mei
     Usage: juni --help
            juni --version
            juni acp [--fixtures PARENT [--approve-fixtures]]
-           juni acp --glimmer-tools [--start-mei]
-           juni work [--start-mei] PROJECT "prompt"
+           juni acp --glimmer-tools [--start-mei] [--lightweight]
+           juni work [--start-mei] [--lightweight] PROJECT "prompt"
            juni run "prompt"
            juni documents [--project DIRECTORY [--save FILE] [--resume FILE] [--rank count|idf|diverse|coverage|fit|balanced] [--inspect]]
            juni benchmark (local-model-bench only)
            juni fixture DIRECTORY "prompt" [SESSION-UUID]
     Document searches use balanced by default, including on resume.
     Use acp --glimmer-tools for project files, web access and sandboxed calculations with ACP approvals.
+    Add --lightweight to discover project tools by name as needed. The default shows all tools.
     Fixture CLI runs authorize edits and visible tests in disposable Windows fixtures.
     """
 
@@ -51,8 +52,8 @@ struct Juni {
       print(help)
       return
     }
-    let startMei = args == ["acp", "--glimmer-tools", "--start-mei"]
-    let glimmerTools = startMei || args == ["acp", "--glimmer-tools"]
+    let options = ProjectOptions(Array(args.dropFirst(2)))
+    let glimmerTools = args.prefix(2) == ["acp", "--glimmer-tools"] && options != nil
     if glimmerTools || args == ["acp"]
       || (args.prefix(2) == ["acp", "--fixtures"]
         && (args.count == 3 || (args.count == 4 && args.last == "--approve-fixtures")))
@@ -61,7 +62,8 @@ struct Juni {
         !glimmerTools && args.count > 2
         ? URL(fileURLWithPath: args[2]).resolvingSymlinksInPath() : nil
       let server = ACP(
-        parent: parent, preapproved: args.count == 4, glimmerTools: glimmerTools, startMei: startMei
+        parent: parent, preapproved: parent != nil && args.count == 4,
+        glimmerTools: glimmerTools, options: options ?? ProjectOptions()
       )
       let reader = Task.detached {
         while let line = readLine() { await server.receive(line) }

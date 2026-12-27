@@ -106,7 +106,7 @@ struct ToolDiscovery {
   }
 
   func correction(_ raw: Object, offered: [Definition]) -> String? {
-    guard policy == .feedback, let function = raw["function"] as? Object,
+    guard policy == .feedback || policy == .directory, let function = raw["function"] as? Object,
       let name = function["name"] as? String,
       let match = offered.first(where: { name == $0.0 + "." + $0.0 })
     else { return nil }
@@ -167,7 +167,12 @@ struct ToolDiscovery {
     guard canSearch, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       query.utf8.count <= 256
     else { throw Failure("Give a short capability query.") }
-    let hits = Self.ranked(query, allowed: allowed).prefix(3)
+    // A broad query should not spend its three slots on the permanent tools.
+    // Rank independently of earlier searches so repeated queries stay stable.
+    let ranked = Self.ranked(query, allowed: allowed)
+    let exact = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    let candidates = ranked.filter { !core.contains($0) || $0 == exact }
+    let hits = (candidates.isEmpty ? ranked : candidates).prefix(3)
     guard !hits.isEmpty else { return "No matching tools. Try a different capability description." }
     disclosed.formUnion(hits)
     return "Available now: " + hits.joined(separator: ", ")

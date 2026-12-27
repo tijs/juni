@@ -76,7 +76,7 @@ def build(directory, port):
     return directory / ".build/debug/juni"
 
 
-def test(child, project):
+def test(child, project, lightweight=False):
     def send(**params):
         print(json.dumps({"jsonrpc": "2.0", **params}), file=child.stdin, flush=True)
 
@@ -144,11 +144,36 @@ def test(child, project):
             assert answer in output, output
         turns = [requests.get(timeout=1) for _ in replies]
         assert requests.empty()
-        assert all(t["model"] == MODEL and len(t["tools"]) in (5, 25) for t in turns)
+        assert all(
+            t["model"] == MODEL and (lightweight or len(t["tools"]) in (5, 25))
+            for t in turns
+        )
         print("PASS", label, flush=True)
         return turns
 
     ok = frame("stop", "ready")
+    if lightweight:
+
+        def names(req):
+            return [t["function"]["name"] for t in req["tools"]]
+
+        lookup = frame("tool_calls", calls=[action("tool_search", {"query": "repl"})])
+        calc = frame("tool_calls", calls=[action("repl", {"code": "4+5"})])
+        base = ["list_files", "read_file", "write_file", "tool_search"]
+        denied = prompt("declined search", lookup, ok, permissions=[False])
+        assert all(names(t) == base for t in denied)
+        turns = prompt("discover without execution", lookup, ok, permissions=[True])
+        assert names(turns[0]) == base and "repl" in names(turns[1])
+        turns = prompt("retain and ask again", calc, ok, permissions=[False])
+        assert "repl" in names(turns[0])
+        assert "denied" in str(turns[1]["messages"][-1]).lower()
+        send(
+            id=20, method="session/new", params={"cwd": str(project), "mcpServers": []}
+        )
+        sid = recv()["result"]["sessionId"]
+        fresh = prompt("fresh session", calc, ok)
+        assert all(names(t) == base for t in fresh)
+        return
     empty = frame("stop")
     recovered = prompt("recover from empty", empty, ok, answer="ready")
     assert len(recovered[1]["messages"]) == len(recovered[0]["messages"]) + 1
@@ -317,6 +342,18 @@ def main():
         project = directory / "project"
         project.mkdir()
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        with subprocess.Popen(
+            [binary, "acp", "--glimmer-tools", "--lightweight"],
+            cwd=project,
+            stdin=-1,
+            stdout=-1,
+            text=True,
+        ) as small:
+            try:
+                test(small, project, lightweight=True)
+            finally:
+                small.stdin.close()
+                small.wait(timeout=10)
         with subprocess.Popen(
             [binary, "acp", "--glimmer-tools"],
             cwd=project,

@@ -200,3 +200,33 @@ import Testing
     }
   }
 }
+
+@MainActor @Test func projectModesAreExplicitAndSessionScoped() throws {
+  let root = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: root) }
+  #expect(ProjectOptions(["--lightweight", "--lightweight"]) == nil)
+  #expect(ProjectOptions(["--unknown"]) == nil)
+  let full = try ProjectOptions().toolkit(root)
+  #expect(full.definitions.map(\.0) == Toolkit.definitions.map(\.0))
+  #expect(full.instructionsForSession == Toolkit.instructions)
+  for flags in [["--start-mei", "--lightweight"], ["--lightweight", "--start-mei"]] {
+    let opts = try #require(ProjectOptions(flags))
+    let small = try opts.toolkit(root)
+    #expect(small.startMei)
+    #expect(small.definitions.map(\.0) == ["list_files", "read_file", "write_file", "tool_search"])
+    #expect(small.instructionsForSession.contains("check_js"))
+    let raw: Object = ["function": ["name": "check_js.check_js"]]
+    #expect(small.correction(raw, offered: small.definitions) == nil)
+    #expect(full.correction(raw, offered: full.definitions) != nil)
+  }
+}
+
+@MainActor @Test func permanentToolsCannotCrowdOutCalculations() throws {
+  var discovery = ToolDiscovery(policy: .directory)
+  let query = "execute shell command calculate sum file"
+  let result = try discovery.search(query, allowed: Toolkit.definitions)
+  #expect(result.contains("repl"))
+  #expect(!result.contains("read_file"))
+  #expect(try discovery.search(query, allowed: Toolkit.definitions) == result)
+  #expect(try discovery.search("read_file", allowed: Toolkit.definitions).contains("read_file"))
+}
