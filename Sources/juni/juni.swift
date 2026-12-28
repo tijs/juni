@@ -2,21 +2,21 @@ import Foundation
 
 @main @MainActor
 struct Juni {
-  nonisolated static let version = "0.4.0"
+  nonisolated static let version = "0.5.0"
   nonisolated static let help = """
     Juni — a local Swift agent harness for Mei
     Usage: juni --help
            juni --version
            juni acp [--fixtures PARENT [--approve-fixtures]]
-           juni acp --glimmer-tools [--start-mei] [--lightweight]
-           juni work [--start-mei] [--lightweight] PROJECT "prompt"
+           juni acp --glimmer-tools [--start-mei] [--lightweight | --full-tools]
+           juni work [--start-mei] [--lightweight | --full-tools] PROJECT "prompt"
            juni run "prompt"
            juni documents [--project DIRECTORY [--save FILE] [--resume FILE] [--rank count|idf|diverse|coverage|fit|balanced] [--inspect]]
            juni benchmark (local-model-bench only)
            juni fixture DIRECTORY "prompt" [SESSION-UUID]
     Document searches use balanced by default, including on resume.
     Use acp --glimmer-tools for project files, web access and sandboxed calculations with ACP approvals.
-    Add --lightweight to discover project tools by name as needed. The default shows all tools.
+    Project sessions start in lightweight mode. Add --full-tools to show all project tools up front.
     Fixture CLI runs authorize edits and visible tests in disposable Windows fixtures.
     """
 

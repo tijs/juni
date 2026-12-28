@@ -1,5 +1,15 @@
 # Juni releases
 
+## 0.5.0 · Lightweight by default
+
+Glimmer project sessions now start in lightweight mode. Use `--full-tools`
+with `juni acp --glimmer-tools` or `juni work` to show the full tool list
+immediately. Existing `--lightweight` commands still work. Both modes keep
+the same approvals and restrictions on helpers.
+
+Juni now lets Mei manage prompt prefix reuse when starting Glimmer.
+Mei 1.5.0 can reuse matching parts of earlier prompts across requests.
+
 ## 0.4.0 · Find tools as you work
 
 Add `--lightweight` to a Glimmer project session to try a shorter tool

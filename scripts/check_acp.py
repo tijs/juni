@@ -151,6 +151,9 @@ def test(child, project, lightweight=False):
         print("PASS", label, flush=True)
         return turns
 
+    def call(tool, **args):
+        return frame("tool_calls", calls=[action(tool, args)])
+
     ok = frame("stop", "ready")
     if lightweight:
 
@@ -173,6 +176,66 @@ def test(child, project, lightweight=False):
         sid = recv()["result"]["sessionId"]
         fresh = prompt("fresh session", calc, ok)
         assert all(names(t) == base for t in fresh)
+
+        (project / "east.txt").write_text("East-471")
+        (project / "west.txt").write_text("West-926")
+        found = prompt(
+            "discover delegation",
+            call("tool_search", query="spawn"),
+            call("tool_search", query="ask"),
+            call("tool_search", query="send"),
+            ok,
+            permissions=[True] * 3,
+        )
+        assert {"spawn", "ask", "send"} <= set(names(found[-1]))
+        team = prompt(
+            "two helpers with separate file scopes",
+            call("spawn", name="east", path="east.txt", task="read"),
+            call("read_file", path="east.txt"),
+            frame("stop", "East-471"),
+            call("spawn", name="west", path="west.txt", task="read"),
+            call("read_file", path="east.txt"),
+            call("read_file", path="west.txt"),
+            frame("stop", "West-926"),
+            ok,
+            permissions=[True] * 4,
+        )
+        for t in team[1:3] + team[4:7]:
+            assert set(names(t)) == {
+                "read_file",
+                "read_pdf",
+                "discover",
+                "send",
+                "wait",
+            }
+        assert "delegated scope" in json.dumps(team[5])
+        assert "East-471" not in json.dumps(team[4:7])
+        assert all(value in json.dumps(team[-1]) for value in ("East-471", "West-926"))
+
+        (project / "west.txt").write_text("West-814")
+        west = prompt(
+            "recheck revised file while sibling message waits",
+            call("send", to="east", message="Private-357"),
+            call("ask", to="west", message="verify again"),
+            call("read_file", path="west.txt"),
+            frame("stop", "West-814"),
+            ok,
+            permissions=[True] * 3,
+        )
+        assert "Private-357" not in json.dumps(west[2:4])
+        assert "West-814" in json.dumps(west[3]["messages"][-1])
+        reply = json.dumps(west[-1]["messages"][-1])
+        assert "reply to #" in reply and "West-814" in reply
+        east = prompt(
+            "deliver queued message only to its recipient",
+            call("ask", to="east", message="verify again"),
+            call("read_file", path="east.txt"),
+            frame("stop", "East-471"),
+            ok,
+            permissions=[True] * 2,
+        )
+        assert "Private-357" in json.dumps(east[1])
+        assert "West-814" not in json.dumps(east[1:3])
         return
     empty = frame("stop")
     recovered = prompt("recover from empty", empty, ok, answer="ready")
@@ -221,9 +284,6 @@ def test(child, project, lightweight=False):
     )
     assert (project / "another.txt").read_text() == "saved"
     prompt("new turn after save", ok, answer="ready")
-
-    def call(tool, **args):
-        return frame("tool_calls", calls=[action(tool, args)])
 
     (project / "private.txt").write_text("PRIVATE-778")
     cluster = prompt(
@@ -300,7 +360,7 @@ def test(child, project, lightweight=False):
 
 
 def headless(binary, project):
-    for allowed in (False, True):
+    for allowed, flags in [(False, ["--full-tools"]), (True, [])]:
         responses.put(
             frame(
                 "tool_calls",
@@ -311,7 +371,7 @@ def headless(binary, project):
         )
         responses.put(frame("stop", "ready"))
         with subprocess.Popen(
-            [binary, "work", project, "test"],
+            [binary, "work", *flags, project, "test"],
             stdin=-1,
             stdout=-1,
             text=True,
@@ -326,8 +386,8 @@ def headless(binary, project):
             assert event["stopReason"] == "end_turn" and event["requests"] == 2
         assert (project / "approved.txt").exists() == allowed
         assert requests.qsize() == 2 and responses.empty()
-        requests.get_nowait()
-        requests.get_nowait()
+        for _ in range(2):
+            assert len(requests.get_nowait()["tools"]) == (25 if flags else 4)
     print("PASS one-use headless permissions")
 
 
@@ -343,7 +403,7 @@ def main():
         project.mkdir()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with subprocess.Popen(
-            [binary, "acp", "--glimmer-tools", "--lightweight"],
+            [binary, "acp", "--glimmer-tools"],
             cwd=project,
             stdin=-1,
             stdout=-1,
@@ -355,7 +415,7 @@ def main():
                 small.stdin.close()
                 small.wait(timeout=10)
         with subprocess.Popen(
-            [binary, "acp", "--glimmer-tools"],
+            [binary, "acp", "--glimmer-tools", "--full-tools"],
             cwd=project,
             stdin=-1,
             stdout=-1,

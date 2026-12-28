@@ -206,7 +206,17 @@ import Testing
   defer { try? FileManager.default.removeItem(at: root) }
   #expect(ProjectOptions(["--lightweight", "--lightweight"]) == nil)
   #expect(ProjectOptions(["--unknown"]) == nil)
-  let full = try ProjectOptions().toolkit(root)
+  #expect(ProjectOptions(["--full-tools", "--full-tools"]) == nil)
+  #expect(ProjectOptions(["--full-tools", "--lightweight"]) == nil)
+  #expect(ProjectOptions(["--lightweight", "--start-mei", "--full-tools"]) == nil)
+  let initial = try ProjectOptions().toolkit(root)
+  #expect(initial.definitions.map(\.0) == ["list_files", "read_file", "write_file", "tool_search"])
+  let full = try #require(ProjectOptions(["--full-tools"])).toolkit(root)
+  for flags in [["--full-tools", "--start-mei"], ["--start-mei", "--full-tools"]] {
+    let automatic = try #require(ProjectOptions(flags)).toolkit(root)
+    #expect(automatic.startMei)
+    #expect(automatic.definitions.map(\.0) == Toolkit.definitions.map(\.0))
+  }
   #expect(full.definitions.map(\.0) == Toolkit.definitions.map(\.0))
   #expect(full.instructionsForSession == Toolkit.instructions)
   for flags in [["--start-mei", "--lightweight"], ["--lightweight", "--start-mei"]] {

@@ -2,15 +2,19 @@ import Foundation
 
 struct ProjectOptions {
   var auto = false
-  var lightweight = false
+  private var policy: ToolDiscovery.Policy = .directory
 
   init() {}
 
   init?(_ flags: [String]) {
+    var modeSelected = false
     for flag in flags {
       switch flag {
       case "--start-mei" where !auto: auto = true
-      case "--lightweight" where !lightweight: lightweight = true
+      case "--lightweight", "--full-tools":
+        guard !modeSelected else { return nil }
+        modeSelected = true
+        policy = flag == "--full-tools" ? .feedback : .directory
       default: return nil
       }
     }
@@ -18,7 +22,7 @@ struct ProjectOptions {
 
   @MainActor func toolkit(_ directory: URL) throws -> Toolkit {
     try Toolkit(directory, startMei: auto,
-      discovery: ToolDiscovery(policy: lightweight ? .directory : .feedback))
+      discovery: ToolDiscovery(policy: policy))
   }
 }
 
@@ -30,8 +34,8 @@ enum ProjectCommand {
     let args = Array(arguments.suffix(2))
     guard let options = ProjectOptions(Array(arguments.dropLast(2))),
       args.count == 2, !args[0].isEmpty, !args[1].isEmpty,
-      !["--start-mei", "--lightweight"].contains(args[0]) else {
-      throw Failure("Expected juni work [--start-mei] [--lightweight] PROJECT PROMPT")
+      !["--start-mei", "--lightweight", "--full-tools"].contains(args[0]) else {
+      throw Failure("Expected juni work [--start-mei] [--lightweight | --full-tools] PROJECT PROMPT")
     }
     let directory = URL(fileURLWithPath: args[0], isDirectory: true)
     let toolkit = try options.toolkit(directory)

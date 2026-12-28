@@ -19,13 +19,12 @@ When you ask Juni to read a note, the model usually has no need for the
 instructions for checking JavaScript or downloading a file. Lightweight
 mode lets it look up those instructions later.
 
-In T3, append `--lightweight` to the provider arguments above and start a
-new thread. From a shell, try either command with a folder you can safely
-experiment in.
+Lightweight mode is the default for Glimmer project sessions in T3 and
+on the command line. Existing commands with `--lightweight` still work.
 
 ```sh
-juni acp --glimmer-tools --start-mei --lightweight
-juni work --start-mei --lightweight ./quotes "Which quote includes delivery?"
+juni acp --glimmer-tools --start-mei
+juni work --start-mei ./quotes "Which quote includes delivery?"
 ```
 
 The first command waits for an ACP client. The second reads approval
@@ -43,8 +42,11 @@ own restricted tool set. A fresh session starts from the original four
 tools, even when you resume a checkpoint.
 
 Shorter prompts can save time. Extra searches can also slow a task down
-or lead to a missed tool. If Juni struggles, remove `--lightweight` and
-start a new session to return to the full list. Saved files stay in place.
+or lead to a missed tool. To show all tools from the start, add `--full-tools` to the T3 provider
+arguments and open a new thread. Replace `--lightweight` if present.
+For a single command, use `juni work --full-tools PROJECT "prompt"`.
+Remove `--full-tools` to return to lightweight mode in the next session.
+Both modes require the same approvals and keep child access restricted.
 
 ## Compare two quotes
 
