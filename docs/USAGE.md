@@ -1,8 +1,17 @@
 # Getting started with Juni
 
-Use an Apple Silicon Mac running macOS 15 or later. Mei recommends at least
-32 GB of unified memory for Majorana 1. You'll need Xcode for the coding
-exercise or to build from source.
+Juni is a pre-alpha for Apple Silicon Macs. Choose a starting point
+after installation.
+
+- [Work on a project in T3](TOOLS.md) with Glimmer. Juni can read files,
+  check calculations and save a checkpoint you can reopen later.
+- [Inspect a document search offline](DOCUMENTS.md). You can see which
+  lines Juni would send to the model without loading one.
+- [Ask a text question](#ask-majorana-a-text-question) with Majorana 1.
+  This mode has no project tools.
+
+Use macOS 15 or later. The local model examples assume at least 32 GiB of
+unified memory. Only the coding exercise and source build need Xcode.
 
 ## Install Juni
 
@@ -30,12 +39,15 @@ Try [comparing two quotes](DOCUMENTS.md) and reopening the question after
 one supplier changes the terms. You can inspect the selected lines before
 starting Mei.
 
-## Start Mei
+## Ask Majorana a text question
 
 Follow [Mei's setup instructions](https://github.com/tijs/mei#get-started)
-to install Mei and its model downloader. The first Juni release uses
-Majorana 1 through Mei 1.2.11. If necessary, download the model once with
-`mei pull majorana-1`. Then start the server in a separate terminal.
+to install Mei and its model downloader. If necessary, download the
+model once with `mei pull majorana-1`.
+
+Majorana and the Glimmer project provider both use port 18241. If you
+have a Glimmer session open, finish that work first. A server started by
+Juni shuts down after five idle minutes. Then start the server in a separate terminal.
 
 ```sh
 mei --model majorana-1 --port 18241 --context-cap 8192 --max-tokens 2048
@@ -52,15 +64,15 @@ In the terminal where you set `JUNI`, try a text prompt.
 "$JUNI" run 'Give me two ways to ask for a revised quote.'
 ```
 
-## ACP and fixtures
+## Text sessions and coding fixtures
 
 Register a local ACP provider with the executable and argument `acp`.
 The T3 model label is `default`. Plain `juni acp` requests `majorana-1`.
-The experimental [Glimmer toolkit](TOOLS.md) has a separate opt-in mode.
+Use the [Glimmer provider](TOOLS.md) for ordinary project work.
 Plain ACP sessions accept text blocks and stream replies. Cancellation stops
 the active request. This mode has no tools.
 
-To enable coding, add `--fixtures` followed by an absolute parent directory
+For the Windows coding exercise only, add `--fixtures` followed by an absolute parent directory
 containing disposable copies of the Windows package. Open a direct child
 directory as the T3 workspace. Juni only exposes the two Swift sources and
 one visible test file. It asks for permission before an edit or test. The

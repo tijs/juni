@@ -54,7 +54,7 @@ index, so Juni stops if it cannot open it.
 
 ## Ask for an answer
 
-With [Mei running](USAGE.md#start-mei), try the question on the revised
+With [Majorana running in Mei](USAGE.md#ask-majorana-a-text-question), try the question on the revised
 files. Restore the index first if you moved it in the previous step.
 
 ```sh

@@ -1,17 +1,25 @@
 # Carry a project forward with Juni
 
-Open a folder in T3 and create an ACP provider called **Juni Glimmer**.
-Choose the installed `juni` executable, usually `/usr/local/bin/juni`. Set
-its arguments to `acp`, `--glimmer-tools` and `--start-mei`. Choose a mode
-that asks you to approve actions. Start a new thread with this provider and
-leave the model on **default**.
+## Set up a project in T3
 
-Automatic startup expects an Apple Silicon Mac with at least 32 GiB of
-memory, Mei at `/opt/homebrew/bin/mei` and a locally installed
-`muse-glimmer-1.5-mlx` checkpoint. Mei 1.5.0 reuses matching prompt prefixes by default with the verified
-DFlash2 draft. Juni inherits the server’s cache policy. Juni does not install weights. It checks the local service
-before sending work, leaves a compatible running service under its owner's
-control and stops its own server after five idle minutes.
+[Install Juni](USAGE.md#install-juni) and [Mei](https://github.com/tijs/mei#get-started).
+Automatic startup needs an Apple Silicon Mac with at least 32 GiB of
+memory, Mei at `/opt/homebrew/bin/mei` and the `muse-glimmer-1.5-mlx`
+model already on disk. Juni won’t download it for you.
+
+1. Open a scratch folder in T3 and create an ACP provider called **Juni Glimmer**.
+2. Select the installed executable, usually `/usr/local/bin/juni`. Enter
+   `acp`, `--glimmer-tools` and `--start-mei` as three separate arguments.
+3. Choose a mode that asks you to approve actions. Start a thread with
+   this provider and leave the model on **default**.
+4. Send `/juni status` on its own. This checks that the session works
+   without starting a model. Try [the two quotes](#compare-two-quotes)
+   when you’re ready to use Glimmer.
+
+Juni checks port 18241 before starting Mei. It can reuse a service that
+reports `glimmer-1.5-iq3` and a context of at least 8,192 tokens. If
+another model is running there, Juni leaves it alone. Juni stops a server
+it started after five idle minutes. Mei controls prompt caching.
 
 ## Lightweight mode
 
@@ -50,20 +58,25 @@ Both modes require the same approvals and keep child access restricted.
 
 ## Compare two quotes
 
-In a scratch folder put two text files named `birch.txt` and `ash.txt`.
-Give each a price, a description of the work included and a start date.
+Create two files in your scratch folder. Here’s one example.
+
+| File | Price | Work included | Start |
+|---|---|---|---|
+| `birch.txt` | €14,800 | Cabinets and flooring | 8 June |
+| `ash.txt` | €15,150 | Cabinets and flooring | 8 June |
 
 1. Ask “Compare these quotes. Cite the lines for each price and explain
    what each contractor includes. Save your recommendation in comparison.md.”
 2. Check the report. Send `/juni save renovation` as a message by itself.
-3. Close the thread. Lower the price in one quote and remove flooring from
-   the work included.
+3. Close the thread. In `birch.txt`, change the price to €13,900 and replace
+   “Cabinets and flooring” with “Cabinets only. Customer supplies flooring.”
 4. Start a fresh thread in the same folder and send `/juni resume renovation`.
 5. Ask “Reopen both quotes. Is the lower price still a better deal? Keep
    the old report and write revision.md with citations and open questions.”
 
-Juni can compare today's sources with earlier observations. Ask it to
-show its evidence. A model can miss a change or cite the wrong line.
+Check that the new report cites the change in `birch.txt`. Birch now
+quotes €1,250 less than Ash. You need the cost of flooring to know
+which offer is cheaper overall.
 
 ## Save and inspect work
 
