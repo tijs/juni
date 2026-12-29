@@ -415,11 +415,15 @@ final class Agent {
     return "end_turn"
   }
 
+  func isLocalCommand(_ prompt: String) -> Bool {
+    toolkit != nil && prompt.split(maxSplits: 1, whereSeparator: \.isWhitespace).first == "/juni"
+  }
+
   func turn(_ prompt: String) async throws -> String {
     started = Date()
     // ACP clients can paste a command with surrounding whitespace. Keep
     // local commands off the model path, including malformed ones.
-    if let toolkit, prompt.split(maxSplits: 1, whereSeparator: \.isWhitespace).first == "/juni" {
+    if let toolkit, isLocalCommand(prompt) {
       let command = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !command.contains(where: \.isNewline) else {
         throw Failure("Keep a /juni command on one line.")

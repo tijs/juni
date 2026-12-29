@@ -161,7 +161,8 @@ final class ACP {
             if Task.isCancelled {
               result(["stopReason": "cancelled"])
             } else {
-              fail("Juni / Mei at 127.0.0.1:18241 — " + error.localizedDescription, -32001)
+              let prefix = agent.isLocalCommand(prompt) ? "" : "Juni / Mei at 127.0.0.1:18241 — "
+              fail(prefix + error.localizedDescription, -32001)
             }
           }
         }

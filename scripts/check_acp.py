@@ -137,7 +137,12 @@ def test(child, project, lightweight=False):
             release.set()
         assert not pending and responses.empty(), msg
         if error:
-            assert error in msg["error"]["message"], msg
+            message = msg["error"]["message"]
+            assert error in message, msg
+            if label.strip().split()[0] == "/juni":
+                assert "127.0.0.1" not in message and "Mei" not in message, msg
+            if label == "server busy":
+                assert "127.0.0.1:18241" in message, msg
         else:
             assert msg["result"]["stopReason"] == stop, msg
         if answer:
