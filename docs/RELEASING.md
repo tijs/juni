@@ -35,3 +35,21 @@ same source on both hosts. Attach the same files to the Tangled tag using
 `tangled artifact upload -R tijs.org/juni --tag "$tag" <files>` and verify
 the downloaded files match. Git pushes carry tags. Release uploads are
 separate on each host.
+
+## Compare the downloaded files offline
+
+Keep the four signed release files in `signed/` and each host’s downloads
+in `github/` and `tangled/` under one private release directory. Run
+`pkgutil --expand-full` on each installer with `extracted` as the destination
+inside its own directory. After the signing and notarization checks above,
+run this from the Juni checkout with the release tag available locally.
+
+```sh
+uv run --no-project python scripts/verify_release.py "$version" "$release_dir"
+```
+
+Pass the version without the leading `v`. The check compares both downloads
+and checksum files with the local originals. It checks the installer layout
+and compares the archived executable to each extracted copy. It also checks
+the docs, fixtures, licence, readme and changelog against the tagged files.
+It reads the saved copies offline, so keep the download receipts with them.

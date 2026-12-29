@@ -1,6 +1,6 @@
 # Reopen a question after a quote changes
 
-Try this in one terminal with Juni 0.2.0. Two suppliers quote for the same
+Try this in one terminal with Juni. Two suppliers quote for the same
 job. One changes the terms. You can inspect the lines Juni would send
 to Mei without starting a model. Both versions stay in a new temporary
 directory.
