@@ -17,8 +17,17 @@ enum LocalCompute {
     "date": ["/bin/date"], "uname -m": ["/usr/bin/uname", "-m"], "sw_vers": ["/usr/bin/sw_vers"],
   ]
 
-  static func sandbox(_ executable: String) -> [String] {
-    [
+  static func sandbox(_ path: String) throws -> [String] {
+    // Foundation can shorten /private/var to /var. The sandbox compares
+    // literal paths against the kernel's resolved executable path.
+    guard path.hasPrefix("/"), !path.utf8.contains(0), let resolved = realpath(path, nil) else {
+      throw Failure("Cannot resolve sandbox executable.")
+    }
+    defer { free(resolved) }
+    guard let executable = String(validatingCString: resolved) else {
+      throw Failure("Invalid sandbox executable path.")
+    }
+    return [
       "-D", "EXE=" + executable, "-p",
       """
       (version 1)
@@ -131,7 +140,7 @@ final class Calculator {
   private func start() throws {
     proc.currentDirectoryURL = URL(fileURLWithPath: "/")
     proc.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
-    proc.arguments = LocalCompute.sandbox(binary) + ["--js-worker"]
+    proc.arguments = try LocalCompute.sandbox(binary) + ["--js-worker"]
     proc.environment = ["HOME": "/var/empty", "JSC_useJIT": "false", "PATH": "/usr/bin:/bin"]
     proc.standardInput = source
     proc.standardOutput = output

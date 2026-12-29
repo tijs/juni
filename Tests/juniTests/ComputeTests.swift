@@ -106,3 +106,25 @@ private final class ComputeTestBundle {}
   #expect(CalculationInput().lastBinding == nil)
   #expect(CalculationInput(.combined).lastBinding == "")
 }
+
+@MainActor @Test func sandboxWorkerResolvesTemporaryPathAliases() async throws {
+  let directory = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: directory) }
+  let source = ProcessInfo.processInfo.environment["JUNI_TEST_BINARY"]
+    ?? Bundle(for: ComputeTestBundle.self).bundleURL.deletingLastPathComponent()
+      .appendingPathComponent("juni").path
+  let path = directory.appendingPathComponent("worker").path
+  try FileManager.default.copyItem(atPath: source, toPath: path)
+  let alias = directory.appendingPathComponent("link").path
+  try FileManager.default.createSymbolicLink(atPath: alias, withDestinationPath: path)
+  let args = try LocalCompute.sandbox(alias)
+  let target = try #require(args.last)
+  #expect(target != alias)
+  #expect(args[1] == "EXE=" + target)
+  #expect(throws: Failure.self) { try LocalCompute.sandbox(path + ".missing") }
+  #expect(throws: Failure.self) { try LocalCompute.sandbox(path + "\0ignored") }
+  let worker = Calculator(binary: alias)
+  defer { worker.stop() }
+  let answer = try await worker.evaluate("Number(input) + 1", input: "41")
+  #expect(answer == "42")
+}
