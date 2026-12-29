@@ -164,6 +164,7 @@ final class Toolkit {
       let reason = try await agent.turn(prompt)
       try Task.checkCancellation()
       guard reason == "end_turn", let hash = child.evidence[worker.path],
+        hash != "unavailable",
         let answer = agent.history.last?["content"] as? String
       else {
         throw Failure("Child did not produce source evidence.")
@@ -303,6 +304,21 @@ final class Toolkit {
     }
   }
 
+  // An approved reread that fails or observes a mismatch ends the
+  // previous read's authority, even if identical bytes return later.
+  private func retireObservation(_ path: String) {
+    hashes.removeValue(forKey: path)
+    if evidence[path] != nil { evidence[path] = "unavailable" }
+  }
+
+  private func readText(_ path: String) throws -> String {
+    do { return try files.read(path) }
+    catch {
+      retireObservation(path)
+      throw error
+    }
+  }
+
   private func run(_ call: Call, approval: @escaping (Call) async throws -> Bool) async throws
     -> String
   {
@@ -396,7 +412,7 @@ final class Toolkit {
       sources[path] = digest(data)
       evidence[path] = sources[path]
     case "read_file":
-      result = try files.read(path)
+      result = try readText(path)
       discovery.didRead(path)
       hashes[path] = digest(Data(result.utf8))
       evidence[path] = hashes[path]
@@ -411,8 +427,7 @@ final class Toolkit {
         return key.hasPrefix(prefix) && Passage.validName(name) && !names.contains(name)
       }.sorted()
       for key in missing {
-        evidence[key] = "unavailable"
-        hashes.removeValue(forKey: key)
+        retireObservation(key)
       }
       let selected = try library.select(for: query, previous: nil, extra: LineSearch.cues(query))
       let rows = selected.passages.map { "[\(prefix)\($0.address)] \($0.text)" }
@@ -459,12 +474,14 @@ final class Toolkit {
       else {
         throw Failure("Read the current .js file first and provide a Boolean expression.")
       }
-      let source = try files.read(path)
+      let source = try readText(path)
       guard digest(Data(source.utf8)) == expected else {
+        retireObservation(path)
         throw Failure("Source changed before checks. Read it again.")
       }
       try await LocalCompute.check(source, expression: check)
-      guard digest(Data(try files.read(path).utf8)) == expected else {
+      guard digest(Data(try readText(path).utf8)) == expected else {
+        retireObservation(path)
         throw Failure("Source changed during checks.")
       }
       sources[path] = expected

@@ -199,3 +199,47 @@ private func memoryCall(_ name: String, _ args: [String: String]) throws -> Call
   let named = try memoryCall("documents", ["path": ".", "query": "Rate in supplement.txt"])
   await #expect(throws: Failure.self) { try await local.perform(named) { _ in true } }
 }
+
+@MainActor @Test func approvedFailedRereadRetiresEvidenceAndReplacementRights() async throws {
+  let project = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: project) }
+  let source = project.appendingPathComponent("quote.txt")
+  let original = Data("Rate 807".utf8)
+  try original.write(to: source)
+  let kit = try Toolkit(project)
+  let read = try memoryCall("read_file", ["path": "quote.txt"])
+  let write = try memoryCall("write_file", ["path": "quote.txt", "content": "new"])
+  _ = try await kit.perform(read) { _ in true }
+  try FileManager.default.removeItem(at: source)
+  await #expect(throws: Failure.self) { try await kit.perform(read) { _ in false } }
+  #expect(kit.evidence["quote.txt"] == digest(original))
+  kit.startTurn()
+  await #expect(throws: Failure.self) { try await kit.perform(read) { _ in true } }
+  #expect(kit.permission(write).title.contains("create only"))
+  #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: quote.txt"))
+  try original.write(to: source)
+  await #expect(throws: Failure.self) { try await kit.perform(write) { _ in true } }
+  #expect(try Data(contentsOf: source) == original)
+  _ = try await kit.perform(read) { _ in true }
+  #expect(kit.permission(write).title.contains("replace if unchanged"))
+}
+
+@MainActor @Test func changedJavaScriptRequiresAReadBeforeReplacement() async throws {
+  let project = try scratchFolder()
+  defer { try? FileManager.default.removeItem(at: project) }
+  let source = project.appendingPathComponent("calc.js")
+  try Data("const answer = 4".utf8).write(to: source)
+  let kit = try Toolkit(project)
+  let read = try memoryCall("read_file", ["path": "calc.js"])
+  let check = try memoryCall("check_js", ["path": "calc.js", "check": "answer === 4"])
+  let write = try memoryCall("write_file", ["path": "calc.js", "content": "other"])
+  _ = try await kit.perform(read) { _ in true }
+  await #expect(throws: Failure.self) {
+    try await kit.perform(check) { _ in
+      try Data("const answer = 5".utf8).write(to: source)
+      return true
+    }
+  }
+  #expect(kit.permission(write).title.contains("create only"))
+  #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: calc.js"))
+}
