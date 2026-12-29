@@ -417,8 +417,14 @@ final class Agent {
 
   func turn(_ prompt: String) async throws -> String {
     started = Date()
-    if let toolkit, prompt.hasPrefix("/juni ") {
-      return try checkpointCommand(prompt, toolkit: toolkit)
+    // ACP clients can paste a command with surrounding whitespace. Keep
+    // local commands off the model path, including malformed ones.
+    if let toolkit, prompt.split(maxSplits: 1, whereSeparator: \.isWhitespace).first == "/juni" {
+      let command = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !command.contains(where: \.isNewline) else {
+        throw Failure("Keep a /juni command on one line.")
+      }
+      return try checkpointCommand(command, toolkit: toolkit)
     }
     toolkit?.startTurn(prompt)
     try reconcile()

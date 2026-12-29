@@ -105,7 +105,7 @@ def test(child, project, lightweight=False):
             method="session/prompt",
             params={"sessionId": sid, "prompt": [{"type": "text", "text": label}]},
         )
-        if replies[0] == "stall":
+        if replies and replies[0] == "stall":
             assert started.wait(5)
             send(method="session/cancel", params={"sessionId": sid})
         pending = list(permissions)
@@ -133,7 +133,7 @@ def test(child, project, lightweight=False):
                 update = msg["params"]["update"]
                 if update["sessionUpdate"] == "agent_message_chunk":
                     output += update["content"]["text"]
-        if replies[0] == "stall":
+        if replies and replies[0] == "stall":
             release.set()
         assert not pending and responses.empty(), msg
         if error:
@@ -237,6 +237,11 @@ def test(child, project, lightweight=False):
         assert "Private-357" in json.dumps(east[1])
         assert "West-814" not in json.dumps(east[1:3])
         return
+    prompt("  /juni status  ", answer="No entries for this project.")
+    prompt("/juni\tusage", answer='"requests":0')
+    prompt("/juni", error="Use /juni")
+    prompt("/juni remove\nexample", error="one line")
+    prompt("/juniper is a plant", ok, answer="ready")
     empty = frame("stop")
     recovered = prompt("recover from empty", empty, ok, answer="ready")
     assert len(recovered[1]["messages"]) == len(recovered[0]["messages"]) + 1
