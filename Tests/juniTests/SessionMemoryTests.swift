@@ -200,13 +200,124 @@ private func memoryCall(_ name: String, _ args: [String: String]) throws -> Call
   await #expect(throws: Failure.self) { try await local.perform(named) { _ in true } }
 }
 
+@MainActor @Test func documentWithdrawalSurvivesResumeUntilRechecked() async throws {
+  let project = try scratchFolder()
+  let storage = try scratchFolder()
+  defer { for url in [project, storage] { try? FileManager.default.removeItem(at: url) } }
+  let file = project.appendingPathComponent("rate.txt")
+  try Data("Rate 807".utf8).write(to: file)
+  try Data("Rate table".utf8).write(to: project.appendingPathComponent("index.txt"))
+  let first = try Toolkit(project, storage: storage)
+  func savedVersion(_ name: String) throws -> Int {
+    let path = first.store.directory.appendingPathComponent(name + ".json")
+    let bytes = try Data(contentsOf: path)
+    let wrapper = try #require(JSONSerialization.jsonObject(with: bytes) as? Object)
+    #expect(wrapper["schema"] as? Int == 2)
+    let field = try #require(wrapper["payload"] as? String)
+    let payload = try #require(Data(base64Encoded: field))
+    let record = try #require(JSONSerialization.jsonObject(with: payload) as? Object)
+    return try #require(record["schema"] as? Int)
+  }
+  let lookup = try memoryCall("documents", ["path": ".", "query": "rate"])
+  _ = try await first.perform(lookup) { _ in true }
+  try FileManager.default.removeItem(at: file)
+  let after = try await first.perform(lookup) { _ in true }
+  #expect(after.contains("Unavailable since the last read: rate.txt"))
+  _ = try await Agent(toolkit: first).turn("/juni save withdrawn")
+  #expect(try savedVersion("withdrawn") == 3)
+  try Data("Rate 807".utf8).write(to: file)
+  let second = try Toolkit(project, storage: storage)
+  try second.restore("withdrawn")
+  let open = try memoryCall("reopen", ["number": "1"])
+  let recalled = try await second.perform(open) { _ in true }
+  #expect(recalled.contains("Known changes: rate.txt"))
+  let recall = try memoryCall("recall", ["query": "807"])
+  let results = try await second.perform(recall) { _ in true }
+  #expect(results.contains("Known changes: rate.txt"))
+  let current = try await second.perform(lookup) { _ in true }
+  #expect(current.contains("Changed since previous check: rate.txt"))
+  let checked = try await second.perform(open) { _ in true }
+  #expect(!checked.contains("Known changes:"))
+  _ = try await Agent(toolkit: second).turn("/juni save returned")
+  #expect(try savedVersion("returned") == 2)
+  let third = try Toolkit(project, storage: storage)
+  try third.restore("returned")
+  #expect(third.evidence["rate.txt"] == digest(Data("Rate 807".utf8)))
+}
+
+@MainActor @Test func ownWritesInvalidatePriorEvidenceWithoutGrantingEdits() async throws {
+  let project = try scratchFolder()
+  let storage = try scratchFolder()
+  defer { for url in [project, storage] { try? FileManager.default.removeItem(at: url) } }
+  let file = project.appendingPathComponent("rate.txt")
+  try Data("Rate 807".utf8).write(to: file)
+  let local = try Toolkit(project, storage: storage)
+  let read = try memoryCall("read_file", ["path": "rate.txt"])
+  let edit = try memoryCall("edit_file", ["path": "rate.txt", "old": "807", "replacement": "808"])
+  let write = try memoryCall("write_file", ["path": "rate.txt", "content": "Rate 809"])
+  _ = try await local.perform(read) { _ in true }
+  _ = try await local.perform(edit) { _ in true }
+  #expect(local.evidence["rate.txt"] == digest(Data("Rate 808".utf8)))
+  #expect(local.permission(write).title.contains("create only"))
+  _ = try await local.perform(read) { _ in true }
+  _ = try await local.perform(write) { _ in true }
+  #expect(local.permission(write).title.contains("create only"))
+  _ = try await Agent(toolkit: local).turn("/juni save changes")
+  let resumed = try Toolkit(project, storage: storage)
+  try resumed.restore("changes")
+  #expect(resumed.evidence["rate.txt"] == digest(Data("Rate 809".utf8)))
+  #expect(resumed.permission(write).title.contains("create only"))
+  for number in ["1", "3"] {
+    #expect(try resumed.memory.reopen(number, known: resumed.evidence).contains("Known changes: rate.txt"))
+  }
+}
+
+@MainActor @Test func resumedPinsAreAttachedOnceAndCanBeReplaced() async throws {
+  let project = try scratchFolder()
+  let storage = try scratchFolder()
+  defer { for url in [project, storage] { try? FileManager.default.removeItem(at: url) } }
+  for completed in [false, true] {
+    let name = completed ? "later" : "early"
+    let source = try Toolkit(project, storage: storage)
+    _ = try source.memory.remember("room", text: "Oak-8871")
+    if completed {
+      source.memory.record("Question", text: "When?")
+      source.memory.record("Answer", text: "Monday")
+    }
+    try source.store.save(source.memory, name: name)
+    let local = try Toolkit(project, storage: storage)
+    let agent = Agent(toolkit: local)
+    var visible = ""
+    agent.update = { update in
+      visible += (update["content"] as? Object)?["text"] as? String ?? ""
+    }
+    _ = try await agent.turn("/juni resume " + name)
+    #expect(visible.contains("room = Oak-8871"))
+    func payload() -> String {
+      var messages = agent.history
+      Agent.attachNotes(local.memory.activeNotes, to: &messages)
+      return messages.compactMap { $0["content"] as? String }.joined(separator: "\n")
+    }
+    #expect(payload().components(separatedBy: "Oak-8871").count == 2)
+    _ = try local.memory.remember("room", text: "Elm-5541")
+    #expect(!payload().contains("Oak-8871"))
+    #expect(payload().contains("Elm-5541"))
+    _ = try local.memory.forget("room")
+    #expect(!payload().contains("Elm-5541"))
+    #expect(!payload().contains("Oak-8871"))
+    if completed { #expect(payload().contains("Monday")) }
+    #expect(try local.store.load(name).notes["room"] == "Oak-8871")
+  }
+}
+
 @MainActor @Test func approvedFailedRereadRetiresEvidenceAndReplacementRights() async throws {
   let project = try scratchFolder()
-  defer { try? FileManager.default.removeItem(at: project) }
+  let storage = try scratchFolder()
+  defer { for url in [project, storage] { try? FileManager.default.removeItem(at: url) } }
   let source = project.appendingPathComponent("quote.txt")
   let original = Data("Rate 807".utf8)
   try original.write(to: source)
-  let kit = try Toolkit(project)
+  let kit = try Toolkit(project, storage: storage)
   let read = try memoryCall("read_file", ["path": "quote.txt"])
   let write = try memoryCall("write_file", ["path": "quote.txt", "content": "new"])
   _ = try await kit.perform(read) { _ in true }
@@ -217,6 +328,10 @@ private func memoryCall(_ name: String, _ args: [String: String]) throws -> Call
   await #expect(throws: Failure.self) { try await kit.perform(read) { _ in true } }
   #expect(kit.permission(write).title.contains("create only"))
   #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: quote.txt"))
+  _ = try await Agent(toolkit: kit).turn("/juni save withdrawn")
+  let restored = try Toolkit(project, storage: storage)
+  try restored.restore("withdrawn")
+  #expect(restored.evidence["quote.txt"] == "unavailable")
   try original.write(to: source)
   await #expect(throws: Failure.self) { try await kit.perform(write) { _ in true } }
   #expect(try Data(contentsOf: source) == original)
@@ -242,4 +357,73 @@ private func memoryCall(_ name: String, _ args: [String: String]) throws -> Call
   }
   #expect(kit.permission(write).title.contains("create only"))
   #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: calc.js"))
+}
+
+@MainActor @Test func documentChangeRequiresFreshDirectRead() async throws {
+  for query in ["rate", "missing.txt"] {
+    let project = try scratchFolder()
+    defer { try? FileManager.default.removeItem(at: project) }
+    let file = project.appendingPathComponent("rate.txt")
+    let original = Data("Rate 807".utf8)
+    try original.write(to: file)
+    let kit = try Toolkit(project)
+    let read = try memoryCall("read_file", ["path": "rate.txt"])
+    let write = try memoryCall("write_file", ["path": "rate.txt", "content": "updated"])
+    let scan = try memoryCall("documents", ["path": ".", "query": query])
+    _ = try await kit.perform(read) { _ in true }
+    let stable = try memoryCall("documents", ["path": ".", "query": "rate"])
+    _ = try await kit.perform(stable) { _ in true }
+    #expect(kit.permission(write).title.contains("replace if unchanged"))
+    try Data("Rate 912".utf8).write(to: file)
+    if query == "rate" {
+      let result = try await kit.perform(scan) { _ in true }
+      #expect(result.contains("Changed since previous check: rate.txt"))
+    } else {
+      await #expect(throws: Failure.self) { try await kit.perform(scan) { _ in true } }
+    }
+    #expect(kit.permission(write).title.contains("create only"))
+    #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: rate.txt"))
+    try original.write(to: file)
+    await #expect(throws: Failure.self) { try await kit.perform(write) { _ in true } }
+    #expect(try Data(contentsOf: file) == original)
+    _ = try await kit.perform(read) { _ in true }
+    #expect(kit.permission(write).title.contains("replace if unchanged"))
+  }
+}
+
+@MainActor @Test func staleReplacementRequiresFreshDirectRead() async throws {
+  for action in ["edit_file", "write_file"] {
+    for deleted in [false, true] {
+      let root = try scratchFolder()
+      defer { try? FileManager.default.removeItem(at: root) }
+      let file = root.appendingPathComponent("rate.txt")
+      let original = Data("Rate 807".utf8)
+      try original.write(to: file)
+      let kit = try Toolkit(root)
+      let read = try memoryCall("read_file", ["path": "rate.txt"])
+      let write = try memoryCall("write_file", ["path": "rate.txt", "content": "updated"])
+      let edit = try memoryCall(
+        "edit_file", ["path": "rate.txt", "old": "807", "replacement": "808"])
+      let typo = try memoryCall(
+        "edit_file", ["path": "rate.txt", "old": "809", "replacement": "808"])
+      _ = try await kit.perform(read) { _ in true }
+      await #expect(throws: Failure.self) { try await kit.perform(typo) { _ in true } }
+      #expect(kit.permission(write).title.contains("replace if unchanged"))
+      if deleted {
+        try FileManager.default.removeItem(at: file)
+      } else {
+        try Data("Rate 912".utf8).write(to: file)
+      }
+      let attempt = action == "edit_file" ? edit : write
+      await #expect(throws: Failure.self) { try await kit.perform(attempt) { _ in true } }
+      #expect(kit.permission(write).title.contains("create only"))
+      #expect(try kit.memory.reopen("1", known: kit.evidence).contains("Known changes: rate.txt"))
+      try original.write(to: file)
+      await #expect(throws: Failure.self) { try await kit.perform(edit) { _ in true } }
+      #expect(try Data(contentsOf: file) == original)
+      _ = try await kit.perform(read) { _ in true }
+      _ = try await kit.perform(edit) { _ in true }
+      #expect(try Data(contentsOf: file) == Data("Rate 808".utf8))
+    }
+  }
 }

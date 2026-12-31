@@ -2,6 +2,7 @@ import Foundation
 
 @MainActor
 final class ACP {
+  private var supportsNotices = false
   private var sessions: [String: Agent] = [:]
   private var active: (id: String, task: Task<Void, Never>)?
   private var permission: (id: String, continuation: CheckedContinuation<Bool, Never>)?
@@ -89,6 +90,9 @@ final class ACP {
     }
     switch method {
     case "initialize":
+      let capabilities = params["clientCapabilities"] as? Object
+      let sessionCapabilities = capabilities?["session"] as? Object
+      supportsNotices = sessionCapabilities?["notices"] is Object
       result([
         "protocolVersion": 1, "agentCapabilities": ["loadSession": fixtureParent != nil],
         "agentInfo": ["name": "juni", "version": Juni.version],
@@ -125,6 +129,7 @@ final class ACP {
           #endif
         }
         agent.update = { [weak self] change in
+          if change["sessionUpdate"] as? String == "notice", self?.supportsNotices != true { return }
           self?.send(["method": "session/update", "params": ["sessionId": key, "update": change]])
         }
         agent.approve = { [weak self] call in await self?.authorize(call, session: key) ?? false }

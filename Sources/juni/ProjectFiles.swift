@@ -101,10 +101,29 @@ final class ProjectFiles {
     return text
   }
 
-  func edit(_ path: String, old: String, replacement: String, expected: String) throws -> String {
-    var data = try parent(path) { try bytes($0, $1) }
+  private func verifiedBytes(
+    _ dir: Int32, _ name: String, expected: String, onStale: () -> Void
+  ) throws -> Data {
+    do {
+      let data = try bytes(dir, name)
+      guard digest(data) == expected else {
+        throw Failure("File changed. Read it again before replacing it.")
+      }
+      return data
+    } catch {
+      onStale()
+      throw error
+    }
+  }
+
+  func edit(
+    _ path: String, old: String, replacement: String, expected: String, onStale: () -> Void = {}
+  ) throws -> (message: String, hash: String) {
+    var data = try parent(path) {
+      try verifiedBytes($0, $1, expected: expected, onStale: onStale)
+    }
     let match = Data(old.utf8)
-    guard !match.isEmpty, match != Data(replacement.utf8), digest(data) == expected,
+    guard !match.isEmpty, match != Data(replacement.utf8),
       let range = data.range(of: match),
       data.range(of: match, in: (range.lowerBound + 1)..<data.endIndex) == nil
     else {
@@ -113,11 +132,13 @@ final class ProjectFiles {
     }
     data.replaceSubrange(range, with: replacement.utf8)
     guard data.count <= Self.textLimit else { throw Failure("Edited text exceeds 256 KiB.") }
-    return try save(data, path: path, replacing: expected)
+    return try save(data, path: path, replacing: expected, onStale: onStale)
   }
 
   /// Replace only content the agent has actually read. Downloads never replace.
-  func save(_ data: Data, path: String, replacing hash: String? = nil) throws -> String {
+  func save(
+    _ data: Data, path: String, replacing hash: String? = nil, onStale: () -> Void = {}
+  ) throws -> (message: String, hash: String) {
     guard data.count <= Self.downloadLimit else { throw Failure("File too large.") }
     return try parent(path) { dir, name in
       let temp = ".juni-" + UUID().uuidString
@@ -130,7 +151,8 @@ final class ProjectFiles {
       try file.synchronize()
       try Task.checkCancellation()
       if let hash {
-        guard digest(try bytes(dir, name)) == hash, let info = try metadata(dir, name),
+        _ = try verifiedBytes(dir, name, expected: hash, onStale: onStale)
+        guard let info = try metadata(dir, name),
           fchmod(fd, info.st_mode & 0o777) == 0
         else {
           throw Failure("File changed. Read it again before replacing it.")
@@ -141,7 +163,8 @@ final class ProjectFiles {
           throw Failure("Cannot create file. Choose a new name or read existing text first.")
         }
       }
-      return "Saved \(path) (\(data.count) bytes, SHA-256 \(digest(data)))."
+      let hash = digest(data)
+      return ("Saved \(path) (\(data.count) bytes, SHA-256 \(hash)).", hash)
     }
   }
 

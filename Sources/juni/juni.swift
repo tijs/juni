@@ -2,7 +2,7 @@ import Foundation
 
 @main @MainActor
 struct Juni {
-  nonisolated static let version = "0.5.0"
+  nonisolated static let version = "0.6.0"
   nonisolated static let help = """
     Juni — a local Swift agent harness for Mei
     Usage: juni --help

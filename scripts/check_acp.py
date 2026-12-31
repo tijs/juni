@@ -72,11 +72,21 @@ def build(directory, port):
     default = "http://127.0.0.1:18241"
     assert text.count(default) == 1
     source.write_text(text.replace(default, f"http://127.0.0.1:{port}"))
+    toolkit = directory / "Sources/juni/Toolkit.swift"
+    text = toolkit.read_text()
+    default_home = "storage: URL = FileManager.default.homeDirectoryForCurrentUser"
+    assert text.count(default_home) == 1
+    toolkit.write_text(
+        text.replace(
+            default_home,
+            "storage: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)",
+        )
+    )
     subprocess.run(["swift", "build", "-j", "2"], cwd=directory, check=True)
     return directory / ".build/debug/juni"
 
 
-def test(child, project, lightweight=False):
+def test(child, project, lightweight=False, *, changed_files=False):
     def send(**params):
         print(json.dumps({"jsonrpc": "2.0", **params}), file=child.stdin, flush=True)
 
@@ -86,7 +96,10 @@ def test(child, project, lightweight=False):
     send(
         id=1,
         method="initialize",
-        params={"protocolVersion": 1, "clientCapabilities": {}},
+        params={
+            "protocolVersion": 1,
+            "clientCapabilities": {"session": {"notices": {}}} if lightweight else {},
+        },
     )
     assert recv()["result"]["protocolVersion"] == 1
     send(id=2, method="session/new", params={"cwd": str(project), "mcpServers": []})
@@ -94,7 +107,14 @@ def test(child, project, lightweight=False):
     counter = 2
 
     def prompt(
-        label, *replies, error=None, stop="end_turn", permissions=(), answer=None
+        label,
+        *replies,
+        error=None,
+        stop="end_turn",
+        permissions=(),
+        answer=None,
+        exact=None,
+        notices=0,
     ):
         nonlocal counter
         counter += 1
@@ -108,6 +128,7 @@ def test(child, project, lightweight=False):
         if replies and replies[0] == "stall":
             assert started.wait(5)
             send(method="session/cancel", params={"sessionId": sid})
+        seen = []
         pending = list(permissions)
         output = ""
         while True:
@@ -117,6 +138,8 @@ def test(child, project, lightweight=False):
             if msg["method"] == "session/request_permission":
                 assert pending, msg
                 allowed = pending.pop(0)
+                if isinstance(allowed, str) and allowed != "cancel":
+                    assert allowed in msg["params"]["toolCall"]["title"], msg
                 if allowed == "cancel":
                     send(method="session/cancel", params={"sessionId": sid})
                     continue
@@ -131,6 +154,11 @@ def test(child, project, lightweight=False):
                 )
             else:
                 update = msg["params"]["update"]
+                if update["sessionUpdate"] == "notice":
+                    assert msg["params"]["sessionId"] == sid
+                    assert update["severity"] == "warning"
+                    assert "left older turns out" in update["title"]
+                    seen.append(update)
                 if update["sessionUpdate"] == "agent_message_chunk":
                     output += update["content"]["text"]
         if replies and replies[0] == "stall":
@@ -145,6 +173,9 @@ def test(child, project, lightweight=False):
                 assert "127.0.0.1:18241" in message, msg
         else:
             assert msg["result"]["stopReason"] == stop, msg
+        assert len(seen) == notices, seen
+        if exact is not None:
+            assert output == exact, output
         if answer:
             assert answer in output, output
         turns = [requests.get(timeout=1) for _ in replies]
@@ -159,7 +190,141 @@ def test(child, project, lightweight=False):
     def call(tool, **args):
         return frame("tool_calls", calls=[action(tool, args)])
 
+    def restored_pins():
+        nonlocal sid, counter
+
+        def fresh():
+            nonlocal sid, counter
+            counter += 1
+            send(
+                id=counter,
+                method="session/new",
+                params={"cwd": str(project), "mcpServers": []},
+            )
+            sid = recv()["result"]["sessionId"]
+
+        fresh()
+        prompt(
+            "save the chosen room",
+            call("remember", key="room", text="Oak-8871"),
+            ok,
+            permissions=[True],
+        )
+        prompt("/juni save rooms", answer="Saved")
+        assert list((project / ".local/share/juni/checkpoints").glob("*/rooms.json"))
+        fresh()
+        prompt("/juni resume rooms", answer="room = Oak-8871")
+        before, after = prompt(
+            "replace the choice",
+            call("remember", key="room", text="Elm-5541"),
+            ok,
+            permissions=[True],
+        )
+        assert json.dumps(before["messages"]).count("Oak-8871") == 1
+        assert "Oak-8871" not in json.dumps(after["messages"])
+        assert "room = Elm-5541" in json.dumps(after["messages"])
+        _, removed = prompt("unpin", call("forget", key="room"), ok, permissions=[True])
+        assert "room = Elm-5541" not in json.dumps(removed["messages"])
+        prompt("/juni inspect rooms", answer="room = Oak-8871")
+        prompt("/juni remove rooms", answer="Removed")
+
+    def reduction():
+        nonlocal sid, counter
+        counter += 1
+        send(
+            id=counter,
+            method="session/new",
+            params={"cwd": str(project), "mcpServers": []},
+        )
+        sid = recv()["result"]["sessionId"]
+        marker = "Archive-0123 " * 64
+        (project / "archive.txt").write_text(marker)
+        initial = prompt(
+            "read the archive",
+            call("read_file", path="archive.txt"),
+            ok,
+            permissions=[True],
+        )
+        assert marker in initial[-1]["messages"][-1]["content"]
+        overflow = (400, json.dumps({"error": {"code": "context_length_exceeded"}}))
+        masked = prompt("follow-up", overflow, frame("stop", "1234"), exact="1234")
+        assert marker in str(masked[0]["messages"])
+        assert marker not in str(masked[1]["messages"])
+        assert "Historical output omitted" in str(masked[1]["messages"])
+        assert len(masked[0]["messages"]) == len(masked[1]["messages"])
+        prompt(
+            "/juni context",
+            answer="Large results left out of the model context this session: 1",
+        )
+        prompt("another follow-up", ok)
+        turns = prompt(
+            "context reduction",
+            overflow,
+            overflow,
+            frame("stop", "3901"),
+            exact="3901",
+            notices=int(lightweight),
+        )
+        assert (
+            len(turns[2]["messages"])
+            < len(turns[1]["messages"])
+            < len(turns[0]["messages"])
+        )
+        for command in ("/juni context", "/juni status"):
+            prompt(command, answer="Reductions this session: 2")
+
     ok = frame("stop", "ready")
+    if changed_files:
+        if lightweight:
+            prompt(
+                "find documents",
+                call("tool_search", query="documents"),
+                ok,
+                permissions=[True],
+            )
+        folder = project / "notes"
+        folder.mkdir(exist_ok=True)
+        file = folder / "rate.txt"
+        path = "notes/rate.txt"
+        read = call("read_file", path=path)
+        write = call("write_file", path=path, content="updated")
+        for mode in ("scan", "write"):
+            file.write_text("Rate 807")
+            prompt("read rate", read, ok, permissions=[True])
+            file.write_text("Rate 912")
+            if mode == "scan":
+                changed = prompt(
+                    "scan changed document",
+                    call("documents", path="notes", query="rate"),
+                    ok,
+                    permissions=[True],
+                )
+                assert "Changed since previous check: notes/rate.txt" in json.dumps(
+                    changed[-1]
+                )
+            else:
+                failed = prompt(
+                    "replace revised text",
+                    write,
+                    ok,
+                    permissions=["replace if unchanged"],
+                )
+                assert "File changed" in json.dumps(failed[-1]["messages"][-1])
+            assert file.read_text() == "Rate 912"
+            file.write_text("Rate 807")
+            blocked = prompt(
+                "attempt stale replacement", write, ok, permissions=["create only"]
+            )
+            assert "Cannot create file" in json.dumps(blocked[-1]["messages"][-1])
+            assert file.read_text() == "Rate 807"
+            prompt("read current text", read, ok, permissions=[True])
+            prompt(
+                "replace current text", write, ok, permissions=["replace if unchanged"]
+            )
+            assert file.read_text() == "updated"
+        print("verified approval titles and on-disk contents", lightweight, flush=True)
+        return
+
     if lightweight:
 
         def names(req):
@@ -241,6 +406,7 @@ def test(child, project, lightweight=False):
         )
         assert "Private-357" in json.dumps(east[1])
         assert "West-814" not in json.dumps(east[1:3])
+        reduction()
         return
     prompt("  /juni status  ", answer="No entries for this project.")
     prompt("/juni\tusage", answer='"requests":0')
@@ -364,9 +530,8 @@ def test(child, project, lightweight=False):
         permissions=[True, True],
     )
     assert "observed" in json.dumps(planned[-1]["messages"][-1])
-    overflow = (400, json.dumps({"error": {"code": "context_length_exceeded"}}))
-    turns = prompt("context reduction", overflow, ok, answer="left older turns out")
-    assert len(turns[1]["messages"]) < len(turns[0]["messages"])
+    reduction()
+    restored_pins()
 
 
 def headless(binary, project):
@@ -412,6 +577,22 @@ def main():
         project = directory / "project"
         project.mkdir()
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        for lightweight in (True, False):
+            isolated = directory / ("guard-light" if lightweight else "guard-full")
+            isolated.mkdir()
+            flags = [] if lightweight else ["--full-tools"]
+            with subprocess.Popen(
+                [binary, "acp", "--glimmer-tools", *flags],
+                cwd=isolated,
+                stdin=-1,
+                stdout=-1,
+                text=True,
+            ) as guard:
+                try:
+                    test(guard, isolated, lightweight, changed_files=True)
+                finally:
+                    guard.stdin.close()
+                    guard.wait(timeout=10)
         with subprocess.Popen(
             [binary, "acp", "--glimmer-tools"],
             cwd=project,

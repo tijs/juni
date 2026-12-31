@@ -82,8 +82,8 @@ which offer is cheaper overall.
 
 | Message | Effect |
 |---|---|
-| `/juni status` | Show the current plan, active notes, team and recent history. |
-| `/juni context` | Show recent token counts and the current action budget. |
+| `/juni status` | Show the plan, notes, team and a summary of earlier exchanges. |
+| `/juni context` | Show token counts, the action budget and any context reductions. |
 | `/juni usage` | Show the previous turn’s request, action and token counts across the team. |
 | `/juni team` | Inspect assignments, messages, replies and delivery state. |
 | `/juni save NAME` | Write a new local checkpoint. Choose a new name each time. |
@@ -103,6 +103,27 @@ A checkpoint contains up to 64 recent excerpts, each up to 3,000 bytes,
 plus notes, task status and team records. It omits approval grants, running
 actions, the previous tool input and the JavaScript heap. Save important
 outputs as files. Juni starts the calculator afresh after a process restart.
+
+If you might return to Juni 0.5.0, keep your old checkpoints. That
+version can’t open a checkpoint while it records a file as unavailable.
+This can happen even when the file is still there. For example, an edit
+may have failed because someone changed the file after Juni read it.
+
+To bring that work back to 0.5.0, open a fresh thread in the same folder
+with the newer Juni. Send `/juni resume NAME`, ask Juni to read each
+affected file again and review the results. If the reads succeed, save
+a new checkpoint with `/juni save reviewed`. If a file is still missing,
+keep using the newer Juni or go back to an earlier checkpoint.
+
+On resume, Juni pairs your earlier requests with its answers. You usually
+see the first complete pair still in the checkpoint and the last three.
+If the summary is too large or there are no complete pairs, Juni shows
+a short index instead. Use `/juni inspect NAME` to look up other excerpts.
+
+When you approve a fresh read, Juni can flag earlier excerpts from a
+different version. A document search can also show that a file disappeared.
+Juni remembers that observation when you save. Opening the checkpoint
+doesn’t check the folder again.
 
 ## Other things to try
 
@@ -141,7 +162,19 @@ The previous successful tool output is available to JavaScript as the string `in
 
 Use `$last` as the entire `input` value of `execute` or the entire `content` value of `write_file` to reuse the previous result. Supported commands are `wc`, `wc -l`, `wc -w`, `sort`, `sort -n`, `sort -u`, `uniq`, `uniq -c`, `head`, `tail`, `date`, `uname -m` and `sw_vers`. The time limit is four seconds per command or calculation. The REPL has no direct file or network API. A timeout, worker error or memory limit resets the calculator.
 
-A turn can use up to 12 tool actions. If Mei refuses a request because the conversation is too long, Juni drops older complete turns and tells you. If the current turn alone is too large, narrow the request. An empty stop gets one further attempt. An interruption never replays an earlier tool call automatically.
+A turn can use up to 12 tool actions. When the conversation gets long,
+Juni can replace large results from older turns with a reminder to look
+them up. The original tool calls stay in the conversation. Ask Juni to
+use `recall` for an excerpt or read the source again for a current answer.
+
+If Mei still refuses the request, Juni drops older complete turns.
+Check `/juni context` to see how often this happened. Clients that support
+session notices also show a separate warning. It stays out of the answer
+so a number or a JSON reply can be used as written.
+
+If the current turn alone is too large, narrow the request. An empty stop
+gets one further attempt. An interruption never replays an earlier tool
+call automatically.
 
 ## Organising work
 

@@ -1,5 +1,26 @@
 # Juni releases
 
+## 0.6.0 · Pick up where you left off
+
+When you resume a saved project, Juni brings back the first exchange it
+still has and up to three recent ones. If they don’t fit, it uses a short
+index. Ask Juni to check the files again before relying on an old answer.
+
+In long conversations Juni can leave large tool results out of the next
+request. You can still ask it to look up an excerpt. Use `/juni context`
+to see what changed. Warnings about dropped turns now appear separately
+in clients that support notices, so they won’t interrupt a JSON response.
+
+If a document search finds that a file has changed, Juni needs to read
+the file again before editing it. The same applies when an edit or
+replacement fails because the file changed or disappeared. Restoring
+the previous contents doesn’t skip this check.
+
+Keep your old checkpoints if you might go back to 0.5.0. It can’t open
+checkpoints that still mark a file as unavailable, even if the file has
+since returned. The [checkpoint guide](docs/TOOLS.md) explains how to
+check the files again and save a compatible copy.
+
 ## 0.5.0 · Lightweight by default
 
 Glimmer project sessions now start in lightweight mode. Use `--full-tools`

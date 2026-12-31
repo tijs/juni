@@ -224,6 +224,16 @@ final class Toolkit {
     memory.plan = plan
     return plan.summary
   }
+  var contextReductions = 0
+  var omittedResults = 0
+  var contextStatus: String {
+    let omitted = omittedResults == 0 ? "" :
+      "Large results left out of the model context this session: \(omittedResults). Use recall for excerpts.\n"
+
+    guard contextReductions > 0 else { return omitted }
+    return omitted + "Juni left older turns out to fit the context window. "
+      + "Reductions this session: \(contextReductions). Use recall for previous excerpts.\n"
+  }
   var promptTokens: Int?
   var completionTokens = 0
   var generations = 0
@@ -261,6 +271,7 @@ final class Toolkit {
     memory = try store.load(name)
     if memory.plan?.blocker == nil { interrupt("Restored. Recheck sources before continuing.") }
     for entry in memory.entries { evidence.merge(entry.versions) { _, latest in latest } }
+    for path in memory.unavailable { evidence[path] = "unavailable" }
   }
   func startTurn(_ prompt: String = "") {
     discovery.begin(prompt, allowed: allowed)
@@ -398,7 +409,7 @@ final class Toolkit {
     case "context": result = budget
     case "remember": result = try memory.remember(args["key"]!, text: args["text"]!)
     case "forget": result = try memory.forget(args["key"]!)
-    case "recall": result = try memory.recall(args["query"]!)
+    case "recall": result = try memory.recall(args["query"]!, known: evidence)
     case "reopen": result = try memory.reopen(args["number"]!, known: evidence)
     case "list_files":
       let entries = try files.list(path)
@@ -429,6 +440,12 @@ final class Toolkit {
       for key in missing {
         retireObservation(key)
       }
+      // A scan can establish that the last direct read is stale even when
+      // passage selection fails. Only another direct read can authorize edits.
+      for source in library.sources {
+        let key = prefix + source.name
+        if let prior = evidence[key], prior != source.hash { retireObservation(key) }
+      }
       let selected = try library.select(for: query, previous: nil, extra: LineSearch.cues(query))
       let rows = selected.passages.map { "[\(prefix)\($0.address)] \($0.text)" }
       guard !rows.isEmpty else { throw Failure("No matching document passages.") }
@@ -451,14 +468,14 @@ final class Toolkit {
       result = try files.search(args["query"]!, under: path)
     case "edit_file":
       guard let hash = hashes[path] else { throw Failure("Read the file before editing.") }
-      result = try files.edit(
-        path, old: args["old"]!, replacement: args["replacement"]!, expected: hash)
-      hashes.removeValue(forKey: path)
+      (result, sources[path]) = try files.edit(
+        path, old: args["old"]!, replacement: args["replacement"]!, expected: hash,
+        onStale: { retireObservation(path) })
     case "write_file":
       let data = Data(expand(args["content"]!).utf8)
       guard data.count <= ProjectFiles.textLimit else { throw Failure("Text exceeds 256 KiB.") }
-      result = try files.save(data, path: path, replacing: hashes[path])
-      hashes.removeValue(forKey: path)
+      (result, sources[path]) = try files.save(
+        data, path: path, replacing: hashes[path], onStale: { retireObservation(path) })
     case "web_search":
       result = try await SearchFeed.parse(
         PublicWeb.searchURL(args["query"]!).get(limit: 512 * 1024))
@@ -467,7 +484,7 @@ final class Toolkit {
     case "download":
       let data = try await PublicWeb(args["url"]!).get(limit: ProjectFiles.downloadLimit)
       try Task.checkCancellation()
-      result = try files.save(data, path: path)
+      (result, sources[path]) = try files.save(data, path: path)
     case "check_js":
       guard path.hasSuffix(".js"), let expected = hashes[path], let check = args["check"],
         !check.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -503,7 +520,12 @@ final class Toolkit {
       }
     default: throw Failure("Unknown tool.")
     }
-    if ["write_file", "edit_file", "download"].contains(call.name) { savedPaths.append(path) }
+    if ["write_file", "edit_file", "download"].contains(call.name) {
+      // The write receipt is evidence, never authority to replace the file again.
+      savedPaths.append(path)
+      evidence[path] = sources[path]
+      hashes.removeValue(forKey: path)
+    }
     if [
       "read_file", "read_pdf", "documents", "check_js", "repl", "execute", "search", "fetch",
       "web_search",
